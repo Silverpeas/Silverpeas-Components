@@ -4,7 +4,7 @@ CREATE TABLE sc_kmelia_search
   instanceId character varying(50) NOT NULL,
   topicId int NOT NULL,
   userId int NOT NULL,
-  searchDate datetime NOT NULL,
+  searchDate timestamp NOT NULL,
   language character varying(100),
   query character varying(255),
   PRIMARY KEY (id)
