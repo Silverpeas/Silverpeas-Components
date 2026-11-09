@@ -535,12 +535,12 @@ public class CommunityManagementIT {
     List<CommunityMembership> memberships =
         actualCommunity.getMembershipsProvider().getInRange(new PaginationPage(1, 10));
     assertThat(memberships, notNullValue());
+    // both memberships are dated from the synchronization: their order isn't defined
     assertThat(memberships.size(), is(2));
-    assertThat(memberships.get(0).getUser().getId(), is(user2.getId()));
-    assertThat(memberships.get(0).getStatus().isMember(), is(true));
+    assertThat(memberships.stream().map(m -> m.getUser().getId()).toList(),
+        containsInAnyOrder(user1.getId(), user2.getId()));
+    assertThat(memberships.stream().allMatch(m -> m.getStatus().isMember()), is(true));
     assertThat(actualCommunity.isMember(user2), is(true));
-    assertThat(memberships.get(1).getUser().getId(), is(user1.getId()));
-    assertThat(memberships.get(1).getStatus().isMember(), is(true));
     assertThat(actualCommunity.isMember(user1), is(true));
 
     membership = membershipRepository.getById("5f78752a-ed3c-4c88-bfe9-c647cd9c98e6");
