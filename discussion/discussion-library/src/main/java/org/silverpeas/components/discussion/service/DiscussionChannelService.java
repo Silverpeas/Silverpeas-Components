@@ -115,7 +115,7 @@ public class DiscussionChannelService {
     // Serialize channel management through the permanent general channel.
     conversations.main(instanceId, true);
     var channel = Conversation.channel(instanceId, name, description);
-    requireUniqueName(instanceId, channel);
+    requireUniqueName(conversations.channels(instanceId), channel);
     channel.createdBy(User.getCurrentRequester());
     conversations.save(channel);
     announce(instanceId, channel);
@@ -147,16 +147,18 @@ public class DiscussionChannelService {
     access.require(instanceId, SilverpeasRole.ADMIN);
     conversations.main(instanceId, true);
     var channel = conversations.channel(instanceId, scope, true);
+    // Read before changing a managed entity: the query can trigger a JPA auto-flush.
+    var existingChannels = conversations.channels(instanceId);
     channel.rename(name, description);
-    requireUniqueName(instanceId, channel);
+    requireUniqueName(existingChannels, channel);
     channel.setArchived(archived);
     channel.updatedBy(User.getCurrentRequester());
     conversations.save(channel);
     changes.changed(instanceId);
   }
 
-  private void requireUniqueName(String instanceId, Conversation channel) {
-    if (conversations.channels(instanceId).stream().anyMatch(c -> !c.getScopeKey().equals(channel.getScopeKey())
+  private void requireUniqueName(List<Conversation> existingChannels, Conversation channel) {
+    if (existingChannels.stream().anyMatch(c -> !c.getScopeKey().equals(channel.getScopeKey())
         && (c.getChannelName() != null && c.getChannelName().equalsIgnoreCase(channel.getChannelName())
             || c.isMain() && c.getChannelName() == null && java.util.Set.of("général", "general", "allgemein")
                 .contains(channel.getChannelName().toLowerCase(java.util.Locale.ROOT))))) {
