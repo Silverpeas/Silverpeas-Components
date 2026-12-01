@@ -110,3 +110,18 @@ test('creation error leaves the dialog and title available for correction; cance
     assert.equal(await page.evaluate(() => changes), 0);
   } finally {await browser.close();}
 });
+
+test('visio dialog aligns footer buttons and keeps its close action beside the title', async () => {
+  const {browser, page} = await setup();
+  try {
+    await page.addStyleTag({content: '.button { padding: 14px; border: 1px solid; }'});
+    await page.evaluate(() => document.querySelector('#discussion-visio-dialog').showModal());
+    const cancel = await page.locator('#discussion-visio-dialog footer .discussion-visio-cancel').boundingBox();
+    const submit = await page.locator('#discussion-visio-submit').boundingBox();
+    assert.equal(cancel.height, submit.height);
+    assert.equal(cancel.y, submit.y);
+    assert.equal(await page.locator('#discussion-visio-dialog header').evaluate(el => getComputedStyle(el).display), 'flex');
+  } finally {
+    await browser.close();
+  }
+});
