@@ -28,7 +28,6 @@
 <%@page import="org.silverpeas.core.admin.user.model.SilverpeasRole"%>
 <%@ page import="org.silverpeas.core.i18n.I18NHelper" %>
 <%@ page import="org.silverpeas.core.webapi.node.NodeType" %>
-<%@ page import="org.silverpeas.components.kmelia.service.KmeliaService" %>
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8"%>
 
 <%@ include file="checkKmelia.jsp" %>
@@ -72,10 +71,6 @@
   boolean userCanManageRoot = "admin".equalsIgnoreCase(profile);
   boolean userCanManageTopics = rightsOnTopics || "admin".equalsIgnoreCase(profile) || kmeliaScc.isTopicManagementDelegated();
   boolean userCanEmptyTrash = kmeliaScc.isSuppressionAllowed(profile);
-
-  boolean isPasteNodeAllowed = kmeliaScc.isPasteNodeAllowed();
-  NodeDetail nodeDetail = KmeliaService.get().getNodeHeader(id, kmeliaScc.getComponentId());
-  boolean isPastePublicationAllowed = kmeliaScc.isPastePublicationAllowed(nodeDetail.isRoot());
 
 %>
 <view:sp-page>
@@ -542,10 +537,11 @@
           const node = getTreeview().get_node(obj.reference);
           cutNode(node.id);
         }
-      }
-      <% if (isPasteNodeAllowed || isPastePublicationAllowed) { %>
-      ,
+      },
+      // kept only if something in the clipboard can be pasted into the folder; separated from the
+      // operations on the folder as both folders and publications can be pasted
       pasteItem: {
+        "separator_before": true,
         label: "<%=resources.getString("GML.paste")%>",
         action: function (obj) {
           const node = getTreeview().get_node(obj.reference);
@@ -553,7 +549,6 @@
         },
         "separator_after": true
       }
-      <% } %>
 
       <% if (kmeliaScc.isWysiwygOnTopicsEnabled()) { %>
       ,
@@ -852,7 +847,12 @@
           },
           "contextmenu" : {
             "show_at_node" : false,
-            "items" : customMenu
+            "items" : function(node, showMenu) {
+              const items = customMenu(node);
+              if (items) {
+                completeFolderMenuWithClipboardState(node.id, items).then(showMenu);
+              }
+            }
           },
           "dnd" : {
             "is_draggable" : false
