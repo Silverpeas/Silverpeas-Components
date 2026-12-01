@@ -258,11 +258,50 @@ function displayOperationsOfCurrentFolder() {
   displayOperations(getCurrentNodeId());
 }
 
-function displayOperations(id) {
+/**
+ * Requests the operations the current user can perform on the given folder.
+ * @param id the identifier of the folder.
+ * @param onSuccess the function to which the operations are passed once got.
+ * @returns {*} the request, on which a function can be set to be called on failure.
+ */
+function requestOperations(id, onSuccess) {
   const ieFix = new Date().getTime();
   const componentId = getComponentId();
   const url = getWebContext() + "/KmeliaJSONServlet";
-  $.get(url, {Id: id, Action: 'GetOperations', ComponentId: componentId, IEFix: ieFix},
+  return $.get(url, {Id: id, Action: 'GetOperations', ComponentId: componentId, IEFix: ieFix},
+      onSuccess, 'json');
+}
+
+/**
+ * Completes the given items of the contextual menu of a folder according to the current state of
+ * the clipboard: the paste item is kept only if something in the clipboard can be pasted into the
+ * folder. The clipboard is filled without reloading the page (copy or cut of folders or of
+ * publications), so its state is requested each time the menu is opened.
+ * @param id the identifier of the folder.
+ * @param items the items of the contextual menu of the folder.
+ * @returns {Promise} a promise resolved with the items once completed.
+ */
+function completeFolderMenuWithClipboardState(id, items) {
+  if (!items.pasteItem || items.pasteItem._disabled) {
+    return Promise.resolve(items);
+  }
+  return new Promise(function(resolve) {
+    const withPasteItemIf = function(pasteAllowed) {
+      if (!pasteAllowed) {
+        delete items.pasteItem;
+      }
+      resolve(items);
+    };
+    requestOperations(id, function(operations) {
+      withPasteItemIf(operations.paste);
+    }).fail(function() {
+      withPasteItemIf(false);
+    });
+  });
+}
+
+function displayOperations(id) {
+  requestOperations(id,
       function (operations) {
         //display dNd according rights
         checkDnD(id, operations);
@@ -276,7 +315,7 @@ function displayOperations(id) {
           sp.log.error(e);
         }
         applyTokenSecurity();
-      }, 'json');
+      });
 }
 
 function displayResponsibles() {

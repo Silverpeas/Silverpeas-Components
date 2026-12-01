@@ -323,11 +323,6 @@ public class KmeliaSessionController extends AbstractComponentSessionController
     }
   }
 
-  public boolean isPastePublicationAllowed(String topicId) {
-    NodeDetail topic = getNodeHeader(topicId);
-    return isPastePublicationAllowed(topic.isRoot());
-  }
-
   public boolean isPublicationAllowed(final boolean isRootNode) {
     return !isRootNode || getNbPublicationsOnRoot() == 0 || !isTreeStructure();
   }

@@ -68,8 +68,6 @@
 <c:set var="userCanManageTopics"
        value="${rightsOnTopics || userCanManageRoot || kmelia.topicManagementDelegated}"/>
 <c:set var="userCanEmptyTrash" value="${kmelia.isSuppressionAllowed(profile)}"/>
-<c:set var="isPasteNodeAllowed" value="${kmelia.pasteNodeAllowed}"/>
-<c:set var="isPastePublicationAllowed" value="${kmelia.isPastePublicationAllowed(folderId)}"/>
 
 <%
   String translation = (String) request.getAttribute("Language");
@@ -564,9 +562,11 @@
           const node = getTreeview().get_node(obj.reference);
           cutNode(node.id);
         }
-      }
-      <c:if test="${isPasteNodeAllowed || isPastePublicationAllowed}">
-      , pasteItem: {
+      },
+      // kept only if something in the clipboard can be pasted into the folder; separated from the
+      // operations on the folder as both folders and publications can be pasted
+      pasteItem: {
+        "separator_before": true,
         label: "<%=resources.getString("GML.paste")%>",
         action: function (obj) {
           const node = getTreeview().get_node(obj.reference);
@@ -574,7 +574,7 @@
         },
         "separator_after": true
       }
-      </c:if>
+
       <% if (kmeliaScc.isWysiwygOnTopicsEnabled()) { %>
       ,
       wysiwygItem: {
@@ -878,7 +878,12 @@
           },
           "contextmenu" : {
             "show_at_node" : false,
-            "items" : customMenu
+            "items" : function(node, showMenu) {
+              const items = customMenu(node);
+              if (items) {
+                completeFolderMenuWithClipboardState(node.id, items).then(showMenu);
+              }
+            }
           },
           "dnd" : {
             "is_draggable" : false
