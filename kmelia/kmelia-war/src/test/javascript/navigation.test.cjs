@@ -32,16 +32,26 @@ const script = readFileSync(resolve(__dirname,
 
 /**
  * Loads navigation.js in a sandbox in which the AJAX requests are recorded: the request of the
- * publications is answered only when the test settles it.
+ * publications and the requests of the operations of a folder are answered only when the test
+ * settles them.
  */
 function newNavigation() {
   const requests = [];
+  const operationsLoadings = [];
   let publicationsLoading;
   const $ = function() {
     return {};
   };
-  $.get = function(url, params) {
+  $.get = function(url, params, success) {
     requests.push(params.Action);
+    const loading = { folderId: params.Id, success: success, failure: () => {} };
+    operationsLoadings.push(loading);
+    return {
+      fail: function(failure) {
+        loading.failure = failure;
+        return this;
+      }
+    };
   };
   const context = {
     window: {},
@@ -83,7 +93,21 @@ function newNavigation() {
     context,
     requests,
     publicationsLoaded: () => publicationsLoading.resolve({ responseText: '<ul></ul>' }),
-    publicationsFailed: () => publicationsLoading.reject({ responseText: 'error' })
+    publicationsFailed: () => publicationsLoading.reject({ responseText: 'error' }),
+    operationsLoaded: operations => operationsLoadings.shift().success(operations),
+    operationsFailed: () => operationsLoadings.shift().failure(),
+    operationsRequestedFor: () => operationsLoadings.map(loading => loading.folderId)
+  };
+}
+
+/**
+ * The items of the contextual menu of a folder in the tree, as built by treeview.jsp.
+ */
+function folderMenuItems() {
+  return {
+    addItem: { label: 'add' },
+    cutItem: { label: 'cut' },
+    pasteItem: { label: 'paste', separator_after: true }
   };
 }
 
@@ -110,4 +134,59 @@ test('the operations of a folder are requested even if its publications cannot b
       await displaying;
 
       assert.deepEqual(Array.from(navigation.requests), ['GetPublications', 'GetOperations']);
+    });
+
+test('the paste item of the menu of a folder is kept when the clipboard has been filled since ' +
+    'the page loading', async () => {
+  const navigation = newNavigation();
+
+  const completing = navigation.context.completeFolderMenuWithClipboardState('5',
+      folderMenuItems());
+  assert.deepEqual(Array.from(navigation.operationsRequestedFor()), ['5']);
+  navigation.operationsLoaded({ paste: true });
+  const items = await completing;
+
+  assert.deepEqual(Object.keys(items), ['addItem', 'cutItem', 'pasteItem']);
+});
+
+test('the paste item of the menu of a folder is removed when nothing can be pasted into it',
+    async () => {
+      const navigation = newNavigation();
+
+      const completing = navigation.context.completeFolderMenuWithClipboardState('5',
+          folderMenuItems());
+      navigation.operationsLoaded({ paste: false });
+      const items = await completing;
+
+      assert.deepEqual(Object.keys(items), ['addItem', 'cutItem']);
+    });
+
+test('the paste item of the menu of a folder is removed when the clipboard state cannot be got',
+    async () => {
+      const navigation = newNavigation();
+
+      const completing = navigation.context.completeFolderMenuWithClipboardState('5',
+          folderMenuItems());
+      navigation.operationsFailed();
+      const items = await completing;
+
+      assert.deepEqual(Object.keys(items), ['addItem', 'cutItem']);
+    });
+
+test('the clipboard state is not requested for a menu of a folder without an enabled paste item',
+    async () => {
+      const navigation = newNavigation();
+      const withoutPaste = folderMenuItems();
+      delete withoutPaste.pasteItem;
+      const withDisabledPaste = folderMenuItems();
+      withDisabledPaste.pasteItem._disabled = true;
+
+      const items1 = await navigation.context.completeFolderMenuWithClipboardState('5',
+          withoutPaste);
+      const items2 = await navigation.context.completeFolderMenuWithClipboardState('5',
+          withDisabledPaste);
+
+      assert.deepEqual(Array.from(navigation.requests), []);
+      assert.deepEqual(Object.keys(items1), ['addItem', 'cutItem']);
+      assert.equal(items2.pasteItem._disabled, true);
     });
