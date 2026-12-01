@@ -81,6 +81,30 @@ class DiscussionChannelServiceTest {
   }
 
   @Test
+  void channelUniquenessIsReadBeforeChangingTheManagedEntity() {
+    var channel = Conversation.channel("discussion1", "Ancien nom", "Ancienne description");
+    String scope = channel.getScopeKey();
+    when(conversations.channel("discussion1", scope, true)).thenReturn(channel);
+    when(conversations.channels("discussion1")).thenAnswer(invocation -> {
+      // A real JPA query can flush changes before returning its results.
+      assertEquals("Ancien nom", channel.getChannelName());
+      assertEquals("Ancienne description", channel.getChannelDescription());
+      assertFalse(channel.isArchived());
+      return List.of(channel);
+    });
+    var user = mock(User.class);
+    when(user.getId()).thenReturn("manager");
+    try (var current = mockStatic(User.class)) {
+      current.when(User::getCurrentRequester).thenReturn(user);
+      service.update("discussion1", scope, "Nouveau nom", "Nouvelle description", true);
+      assertEquals("Nouveau nom", channel.getChannelName());
+      assertEquals("Nouvelle description", channel.getChannelDescription());
+      assertTrue(channel.isArchived());
+      verify(conversations).save(channel);
+    }
+  }
+
+  @Test
   void channelMetadataValidatesInputAndGeneralCannotBeArchived() {
     var general = new Conversation("discussion1");
     assertTrue(general.isMain());
