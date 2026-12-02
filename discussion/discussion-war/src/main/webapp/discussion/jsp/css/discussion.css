@@ -66,6 +66,12 @@
 #discussion .discussion-message-content { flex: 1; min-width: 0; }
 #discussion .discussion-message-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.25rem 0.75rem; }
 #discussion .discussion-author { font-weight: 700; overflow-wrap: anywhere; }
+/* Native user cards append a space and presence icon asynchronously. Reserve both. */
+#discussion .discussion-author .userToZoom { position: relative; display: inline-block; padding-right: 12px; }
+#discussion .discussion-author .userToZoom:not(:has(.userzoom-infoConnection))::after { content: "\00a0"; }
+#discussion .discussion-author .userzoom-infoConnection { position: absolute; right: 0; bottom: 0; width: 12px; }
+#discussion .discussion-author .userzoom-infoConnection img { width: 12px; height: 12px; }
+
 #discussion time { color: var(--color-text-date, #666); font-size: 0.9em; }
 #discussion .discussion-body { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 #discussion .discussion-deleted { margin: 0.25rem 0 0; color: var(--color-text-second-niveau, #626262); font-style: italic; }

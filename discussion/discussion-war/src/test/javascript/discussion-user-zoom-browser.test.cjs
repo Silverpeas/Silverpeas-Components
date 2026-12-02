@@ -94,3 +94,29 @@ test('native activation resumes after browser cache restoration and supports dir
     assert.equal(await page.evaluate(()=>calls[3].id),'7');
   } finally {await browser.close();}
 });
+
+test('presence decoration preserves the date position', async () => {
+  const {browser,page} = await setup();
+  try {
+    await page.addStyleTag({path:path.join(__dirname, '../../main/webapp/discussion/jsp/css/discussion.css')});
+    await page.evaluate(() => {
+      const author = document.querySelector('.discussion-author');
+      author.parentElement.className = 'discussion-message-header';
+      const date = document.createElement('time');
+      date.textContent = '02/12/2026 10:30';
+      author.after(date);
+    });
+    const before = await page.locator('time').boundingBox();
+    await page.evaluate(() => {
+      const name = document.querySelector('.discussion-author .userToZoom');
+      name.append(document.createTextNode('\u00a0'));
+      const status = document.createElement('span');
+      status.className = 'userzoom-infoConnection';
+      status.innerHTML = '<img alt="Connected">';
+      name.append(status);
+    });
+    const after = await page.locator('time').boundingBox();
+    assert.ok(Math.abs(before.x - after.x) < 0.1);
+    assert.equal(before.y, after.y);
+  } finally {await browser.close();}
+});
