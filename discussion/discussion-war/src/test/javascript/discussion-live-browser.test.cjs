@@ -66,6 +66,7 @@ async function open(browser, count = 30, focus = '', retryMs = 1000) {
     }};
     document.getElementById('discussion-scroll').scrollTop = 100000;
   });
+  await page.evaluate(() => { window.initialRow = document.getElementById('message-1'); });
   await page.addScriptTag({path: script});
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded')));
   await page.waitForFunction(() => document.getElementById('discussion-live-error').hidden);
@@ -315,5 +316,13 @@ test('failed event-driven refreshes use the configured retry delay', async () =>
     });
     await page.waitForFunction(() => retryDelays.length > 0);
     assert.equal(await page.evaluate(() => retryDelays[0]), 700);
+  } finally {await browser.close();}
+});
+
+test('initial synchronization retains unchanged server-rendered messages', async () => {
+  const browser = await launch();
+  try {
+    const page = await open(browser);
+    assert.equal(await page.evaluate(() => window.initialRow === document.getElementById('message-1')), true);
   } finally {await browser.close();}
 });

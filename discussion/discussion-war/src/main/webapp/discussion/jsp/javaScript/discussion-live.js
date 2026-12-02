@@ -24,6 +24,11 @@
 /* Synchronize only loaded messages, plus a bounded batch of new messages. */
 (() => {
   'use strict';
+  // Deferred scripts run before DOMContentLoaded enhancements (user cards, editor, security).
+  // Keep the server markup so the initial catch-up preserves unchanged DOM nodes.
+  const initialFingerprints = new Map(Array.from(
+      document.querySelectorAll('#discussion-history .discussion-message'),
+      row => [row.id, row.outerHTML]));
   document.addEventListener('DOMContentLoaded', () => {
     const discussion = document.getElementById('discussion');
     if (!discussion?.dataset.updates) {
@@ -48,7 +53,7 @@
         enableFollowing();
       }
     });
-    const fingerprints = new Map();
+    const fingerprints = initialFingerprints;
     let loading = false;
     let stopped = false;
     let dirty = false;
