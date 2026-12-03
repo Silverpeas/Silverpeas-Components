@@ -30,9 +30,13 @@ import org.jboss.shrinkwrap.api.Archive;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.silverpeas.core.admin.PaginationPage;
+import org.silverpeas.core.admin.user.model.User;
+import org.silverpeas.core.contribution.model.ContributionIdentifier;
+import org.silverpeas.core.contribution.model.CoreContributionType;
 import org.silverpeas.core.test.BasicWarBuilder;
 
 import jakarta.inject.Inject;
+import java.util.Optional;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
@@ -125,5 +129,32 @@ public class FormsOnlineServiceTestIT extends AbstractFormsOnlineIT {
     requestsByStatus = service.getAllUserRequests("unknownInstanceId", DEFAULT_CREATOR_IDS[0], null);
     assertThat(requestsByStatus, notNullValue());
     assertThat(requestsByStatus.isEmpty(), is(true));
+  }
+
+  /**
+   * A request is a contribution that can be resolved by its identifier. This is required by the
+   * transverse services of Silverpeas Core (for example the REST resource serving the form content
+   * of a contribution) to apply the access rule of the request (only its creator and its validators
+   * can access it) and not only the access to the component instance.
+   */
+  @Test
+  public void getContributionById() throws FormsOnlineException {
+    // request 20 in the static dataset: created by user 1 (a sender), form 1000 whose only
+    // receiver (validator) is user 29.
+    final Optional<FormInstance> contribution = service.getContributionById(
+        ContributionIdentifier.from(DEFAULT_INSTANCE_ID, "20", CoreContributionType.UNKNOWN));
+    assertThat(contribution.isPresent(), is(true));
+    final FormInstance request = contribution.get();
+    assertThat(request.getId(), is("20"));
+    assertThat(request.getCreatorId(), is("1"));
+    // the form has been loaded, so the access rule of the request can be evaluated
+    assertThat(request.canBeAccessedBy(User.getById("1")), is(true));
+    assertThat(request.canBeAccessedBy(User.getById("29")), is(true));
+    // another sender, neither creator nor validator, cannot access the request
+    assertThat(request.canBeAccessedBy(User.getById("2")), is(false));
+    // an unknown request isn't resolved
+    assertThat(service.getContributionById(
+        ContributionIdentifier.from(DEFAULT_INSTANCE_ID, "9999", CoreContributionType.UNKNOWN))
+        .isPresent(), is(false));
   }
 }

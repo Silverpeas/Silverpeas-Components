@@ -69,6 +69,7 @@ import org.silverpeas.core.notification.user.client.constant.NotifAction;
 import org.silverpeas.core.security.authorization.ForbiddenRuntimeException;
 import org.silverpeas.core.util.CollectionUtil;
 import org.silverpeas.core.util.file.FileItem;
+import org.silverpeas.kernel.SilverpeasRuntimeException;
 import org.silverpeas.kernel.annotation.NonNull;
 import org.silverpeas.kernel.annotation.Nullable;
 import org.silverpeas.kernel.bundle.LocalizationBundle;
@@ -897,7 +898,19 @@ public class DefaultFormsOnlineService implements FormsOnlineService, Initializa
 
   @Override
   public Optional<FormInstance> getContributionById(final ContributionIdentifier contributionId) {
-    return Optional.empty();
+    try {
+      final RequestPK pk =
+          new RequestPK(contributionId.getLocalId(), contributionId.getComponentInstanceId());
+      final FormInstance request = getDAO().getRequest(pk);
+      if (request == null) {
+        return Optional.empty();
+      }
+      // the form has to be set as the access rule of a request relies on it (its validators)
+      request.setForm(loadForm(request.getFormPK()));
+      return Optional.of(request);
+    } catch (FormsOnlineException e) {
+      throw new SilverpeasRuntimeException(e);
+    }
   }
 
   @Override
