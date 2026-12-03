@@ -22,6 +22,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 /* Structure only: the active Silverpeas look supplies colors and primary button styling. */
+html.discussion-initializing #discussion { visibility: hidden; }
 #discussion {
   width: 100%; margin: 0; box-sizing: border-box;
   background: var(--bgColor-card, #fff); color: var(--color-text, #212121);

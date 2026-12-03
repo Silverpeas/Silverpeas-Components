@@ -139,6 +139,24 @@
     const shell = window.top;
     shell.DiscussionChannelDrafts ||= new Map();
     const drafts = shell.DiscussionChannelDrafts;
+    // The browser must not overwrite our per-channel position after navigation.
+    if (window.history) { window.history.scrollRestoration = 'manual'; }
+    let positionReady = false;
+    let submitted = false;
+    let readingPositionChanged = false;
+    const readingMoved = () => { readingPositionChanged = true; };
+    document.addEventListener('wheel', readingMoved, {passive: true});
+    document.addEventListener('touchmove', readingMoved, {passive: true});
+    document.addEventListener('keydown', event => {
+      if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key) &&
+          !event.target.closest('input, textarea, select, [contenteditable="true"]')) {
+        readingMoved();
+      }
+    });
+    document.addEventListener('pointerdown', event => {
+      // A native scrollbar drag targets the document, rather than a message or channel link.
+      if (event.target === document.documentElement || event.target === document.body) { readingMoved(); }
+    });
     const key = discussion.dataset.userId + ':' + discussion.dataset.instanceId + ':' + scope;
     const textarea = document.getElementById('discussion-body');
     const composer = textarea?.form;
@@ -147,8 +165,19 @@
       const anchor = [...discussion.querySelectorAll('#discussion-history .discussion-message')]
           .find(row => !row.hidden && row.getBoundingClientRect().bottom > headerBottom);
       const uploads = ['images', 'files'].map(name => ({name, files:[...(composer?.elements[name]?.files || [])]}));
+      // Never turn a restoration discrepancy (rounding, clamping or late layout) into
+      // the next reference. Repeated visits without scrolling must keep the original anchor.
+      const previous = drafts.get(key);
+      const keepPosition = previous && !readingPositionChanged &&
+          (!discussion.dataset.messageId || previous.anchorId === 'message-' + discussion.dataset.messageId);
+      const position = keepPosition ? previous : {
+        anchorId: anchor?.id,
+        anchorTop: anchor?.getBoundingClientRect().top - headerBottom,
+        scroll: window.DiscussionScroll?.scrollTop || 0
+      };
       drafts.delete(key);
-      drafts.set(key, {body:textarea?.value || '', uploads, anchorId:anchor?.id, anchorTop:anchor?.getBoundingClientRect().top - headerBottom, scroll:window.DiscussionScroll?.scrollTop || 0});
+      drafts.set(key, {body: textarea?.value || '', uploads,
+        anchorId: position.anchorId, anchorTop: position.anchorTop, scroll: position.scroll});
       if (drafts.size > 30) { drafts.delete(drafts.keys().next().value); }
     };
     const saved = drafts.get(key);
@@ -165,20 +194,51 @@
             input.dispatchEvent(new Event('change', {bubbles:true}));
           }
         });
-        window.requestAnimationFrame(() => {
-          const restoringAnchor = !discussion.dataset.messageId || saved.anchorId === 'message-' + discussion.dataset.messageId;
-          const anchor = restoringAnchor && saved.anchorId && document.getElementById(saved.anchorId);
-          if (window.DiscussionScroll && anchor) {
-            const top = discussion.querySelector('.discussion-header').getBoundingClientRect().bottom;
-            window.DiscussionScroll.scrollTop += anchor.getBoundingClientRect().top - top - saved.anchorTop;
-          } else if (window.DiscussionScroll && !discussion.dataset.messageId) {
-            window.DiscussionScroll.scrollTop = saved.scroll;
-          }
-        });
       });
     }
+    // Restore the saved position instead of first scrolling to unread/latest messages.
+    document.addEventListener('discussion:initial-position', event => {
+      positionReady = true;
+      if (!saved || !window.DiscussionScroll) { return; }
+      const restoringAnchor = !discussion.dataset.messageId || saved.anchorId === 'message-' + discussion.dataset.messageId;
+      const anchor = restoringAnchor && saved.anchorId && document.getElementById(saved.anchorId);
+      if (anchor) {
+        // Restore the document offset first so the sticky header has its saved geometry.
+        window.DiscussionScroll.scrollTop = saved.scroll;
+        const header = discussion.querySelector('.discussion-header');
+        const history = document.getElementById('discussion-history');
+        const align = () => {
+          const current = document.getElementById(saved.anchorId);
+          if (current && !current.hidden) {
+            const delta = current.getBoundingClientRect().top - header.getBoundingClientRect().bottom - saved.anchorTop;
+            if (Math.abs(delta) > 1) { window.DiscussionScroll.scrollTop += delta; }
+          }
+        };
+        align();
+        // Rich content, images and the sticky header can settle after the initial frames.
+        // Keep the reading anchor until the user deliberately takes over scrolling.
+        const observer = new ResizeObserver(align);
+        observer.observe(history);
+        observer.observe(header);
+        const stop = () => {
+          observer.disconnect();
+          ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(type =>
+            document.removeEventListener(type, stop, true));
+        };
+        ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(type =>
+          document.addEventListener(type, stop, {capture: true, passive: true}));
+        window.addEventListener('pagehide', stop, {once: true});
+        event.preventDefault();
+      } else if (!discussion.dataset.messageId) {
+        window.DiscussionScroll.scrollTop = saved.scroll;
+        event.preventDefault();
+      }
+    }, {once: true});
     // Native navigation may follow a successful POST with a fresh page.
-    composer?.addEventListener('submit', () => drafts.delete(key));
+    composer?.addEventListener('submit', () => {
+      submitted = true;
+      drafts.delete(key);
+    });
     document.addEventListener('click', event => {
       const link = event.target.closest('.discussion-channel-link');
       if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
@@ -188,13 +248,15 @@
         if (targetDraft?.anchorId?.startsWith('message-')) {
           const base = new URL(discussion.dataset.channels, window.location.href);
           base.pathname = base.pathname.replace(/\/channels$/, '/messages/' + targetDraft.anchorId.slice(8));
-          base.hash = targetDraft.anchorId;
+          // Loading the anchor's page must not trigger native fragment scrolling or :target.
+          base.hash = '';
           link.href = base.href;
         }
         if (media.matches) { setOpen(false); }
       }
     });
     window.addEventListener('pagehide', () => {
+      if (positionReady && !submitted) { save(); }
       alive = false;
       window.clearTimeout(refreshTimer);
       source?.removeEventListener('DISCUSSION_CHANGED', changed);
