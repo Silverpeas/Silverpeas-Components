@@ -25,12 +25,18 @@ import org.silverpeas.core.admin.user.model.SilverpeasRole;
 import org.silverpeas.core.admin.user.model.UserDetail;
 import org.silverpeas.core.annotation.WebService;
 import org.silverpeas.core.contribution.publication.model.PublicationDetail;
+import org.silverpeas.core.contribution.publication.model.PublicationPK;
 import org.silverpeas.core.contribution.publication.model.PublicationRuntimeException;
 import org.silverpeas.core.node.model.NodePK;
+import org.silverpeas.core.security.authorization.AccessControlContext;
+import org.silverpeas.core.security.authorization.AccessControlOperation;
+import org.silverpeas.core.security.authorization.PublicationAccessControl;
 import org.silverpeas.core.web.rs.RESTWebService;
 import org.silverpeas.core.web.rs.annotation.Authorized;
 import org.silverpeas.core.webapi.publication.PublicationEntity;
+import org.silverpeas.kernel.util.StringUtil;
 
+import javax.inject.Inject;
 import javax.ws.rs.Consumes;
 import javax.ws.rs.POST;
 import javax.ws.rs.Path;
@@ -54,6 +60,12 @@ public class KmeliaResource extends RESTWebService {
 
   @PathParam("componentId")
   private String componentId;
+
+  @Inject
+  private KmeliaService kmeliaService;
+
+  @Inject
+  private PublicationAccessControl publicationAccessControl;
 
   @Override
   protected String getResourceBasePath() {
@@ -86,13 +98,15 @@ public class KmeliaResource extends RESTWebService {
 
       NodePK nodePK = getNodePK(nodeId);
 
-      String pubId = getKmeliaService().createPublicationIntoTopic(publication, nodePK);
+      String pubId = kmeliaService.createPublicationIntoTopic(publication, nodePK);
       publication.getPK().setId(pubId);
 
       URI publicationURI = getUri().getRequestUriBuilder().path(publication.getPK().getId())
           .build();
       return Response.created(publicationURI).
           entity(asWebEntity(publication, identifiedBy(publicationURI))).build();
+    } catch (WebApplicationException ex) {
+      throw ex;
     } catch (PublicationRuntimeException ex) {
       throw new WebApplicationException(ex, Status.CONFLICT);
     } catch (Exception ex) {
@@ -111,21 +125,13 @@ public class KmeliaResource extends RESTWebService {
   @Consumes(MediaType.APPLICATION_JSON)
   public Response updatePublication(final PublicationEntity publicationEntity) {
     try {
-      PublicationDetail publication = publicationEntity.toPublicationDetail();
-      checkIsUpdatable(publication);
-
-      // Publication status is a mandatory data into the context of publication update.
-      // As this data is not handled by this service, it is retrieved from the silverpeas data
-      // before performing the update.
-      publication.setStatus(getKmeliaService().getPublicationDetail(publication.getPK()).getStatus());
-
-      // Now, the update can be performed
-      getKmeliaService().updatePublication(publication);
-
+      final PublicationDetail publication = updateFrom(publicationEntity);
       URI publicationURI = getUri().getRequestUriBuilder().path(publication.getPK().getId())
           .build();
       return Response.ok(publicationURI).
           entity(asWebEntity(publication, identifiedBy(publicationURI))).build();
+    } catch (WebApplicationException ex) {
+      throw ex;
     } catch (PublicationRuntimeException ex) {
       throw new WebApplicationException(ex, Status.CONFLICT);
     } catch (Exception ex) {
@@ -134,18 +140,50 @@ public class KmeliaResource extends RESTWebService {
   }
 
   /**
-   * Checks the publication can be updated by the current user. The authorization performed by the
-   * REST framework validates the access of the user to the component instance referred by the URL,
-   * whereas the publication to update is entirely defined by the request body. Without the check
-   * below, a user could hence update a publication of any other component instance by referring it
-   * in the body. Accessing a component instance isn't either enough to write into it.
-   * @param publication the publication the request asks to update.
+   * Updates the publication from the given entity sent by the client. Only the publication's
+   * header is updated: its status and its authorship are kept as they are stored, the current
+   * user being its last updater.
+   * @param publicationEntity the entity describing the publication to update.
+   * @return the updated publication.
    */
-  void checkIsUpdatable(final PublicationDetail publication) {
-    if (!getComponentId().equals(publication.getPK().getInstanceId())) {
+  PublicationDetail updateFrom(final PublicationEntity publicationEntity) {
+    final PublicationDetail publication = publicationEntity.toPublicationDetail();
+    final PublicationDetail stored = getUpdatablePublication(publication.getPK().getId());
+    publication.setPk(stored.getPK());
+    publication.setCreatorId(stored.getCreatorId());
+    publication.setUpdaterId(getUser().getId());
+    // Publication status is a mandatory data into the context of publication update.
+    // As this data is not handled by this service, it is taken from the stored publication.
+    publication.setStatus(stored.getStatus());
+    kmeliaService.updatePublication(publication);
+    return publication;
+  }
+
+  /**
+   * Gets the stored publication with the specified identifier if the current user can update it.
+   * The authorization performed by the REST framework validates the access of the user to the
+   * component instance referred by the URL, whereas the publication to update is entirely defined
+   * by the request body, including its component instance. So the publication is loaded by its
+   * identifier and it must be in the component instance referred by the URL. Accessing a
+   * component instance isn't either enough to modify a publication in it: the modification rules
+   * of the publication apply (the role of the user on the publication's folder, the authorship of
+   * the publication for a writer, the co-writing, ...).
+   * @param publicationId the identifier of the publication the request asks to update.
+   * @return the stored publication.
+   * @throws WebApplicationException with the FORBIDDEN status if the publication doesn't exist,
+   * isn't in the component instance referred by the URL, or cannot be modified by the user.
+   */
+  private PublicationDetail getUpdatablePublication(final String publicationId) {
+    final PublicationDetail stored = StringUtil.isInteger(publicationId) ?
+        kmeliaService.getPublicationDetail(new PublicationPK(publicationId, getComponentId())) :
+        null;
+    final AccessControlContext modification =
+        AccessControlContext.init().onOperationsOf(AccessControlOperation.MODIFICATION);
+    if (stored == null || !getComponentId().equals(stored.getPK().getInstanceId()) ||
+        !publicationAccessControl.isUserAuthorized(getUser().getId(), stored, modification)) {
       throw new WebApplicationException(Status.FORBIDDEN);
     }
-    checkIsWriter();
+    return stored;
   }
 
   /**
@@ -170,14 +208,6 @@ public class KmeliaResource extends RESTWebService {
 
   private PublicationEntity asWebEntity(final PublicationDetail publication, URI publicationURI) {
     return PublicationEntity.fromPublicationDetail(publication, publicationURI);
-  }
-
-  private KmeliaService getKmeliaService() {
-    try {
-      return KmeliaService.get();
-    } catch (Exception e) {
-      throw new WebApplicationException(e, Status.INTERNAL_SERVER_ERROR);
-    }
   }
 
 }
