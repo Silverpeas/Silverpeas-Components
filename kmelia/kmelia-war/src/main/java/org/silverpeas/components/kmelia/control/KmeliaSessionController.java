@@ -675,11 +675,20 @@ public class KmeliaSessionController extends AbstractComponentSessionController
   }
 
   public boolean isCurrentTopicAvailable() {
-    if (isRightsOnTopicsEnabled()) {
-      if (KmeliaHelper.isSpecialFolder(getCurrentFolderId())) {
-        return true;
-      }
-      return NodeAccessControl.get().isUserAuthorized(getUserId(), getCurrentFolderPK());
+    return isTopicAvailable(getCurrentFolderId());
+  }
+
+  /**
+   * Is the specified folder available to the current user? It is always the case when the rights
+   * on folders aren't enabled in this Kmelia instance or for the special folders (the folder of
+   * the publications to validate for example).
+   * @param folderId the unique identifier of a folder in this Kmelia instance.
+   * @return true if the current user can access the folder, false otherwise.
+   */
+  public boolean isTopicAvailable(String folderId) {
+    if (isRightsOnTopicsEnabled() && !KmeliaHelper.isSpecialFolder(folderId)) {
+      return NodeAccessControl.get()
+          .isUserAuthorized(getUserId(), new NodePK(folderId, getComponentId()));
     }
     return true;
   }
@@ -2672,15 +2681,30 @@ public class KmeliaSessionController extends AbstractComponentSessionController
     return StringUtil.getBooleanValue(getComponentParameterValue("wysiwygOnTopics"));
   }
 
+  /**
+   * Gets the rich description of the specified folder. Nothing is returned when the description
+   * of the folders isn't enabled in this Kmelia instance or when the current user cannot access
+   * the folder.
+   * @param id the unique identifier of a folder. If not defined, the current folder is taken.
+   * @return the description of the folder or an empty string.
+   */
   public String getWysiwygOnTopic(String id) {
-    String currentId = id;
     if (isWysiwygOnTopicsEnabled()) {
-      if (!StringUtil.isDefined(currentId)) {
-        currentId = getCurrentFolderId();
+      String folderId = StringUtil.isDefined(id) ? id : getCurrentFolderId();
+      if (isTopicAvailable(folderId)) {
+        return loadFolderDescription(folderId);
       }
-      return WysiwygController.load(getComponentId(), "Node_" + currentId, getCurrentLanguage());
     }
     return "";
+  }
+
+  /**
+   * Loads the rich description of the specified folder in the language of the current user.
+   * @param folderId the unique identifier of a folder in this Kmelia instance.
+   * @return the description of the folder.
+   */
+  protected String loadFolderDescription(String folderId) {
+    return WysiwygController.load(getComponentId(), "Node_" + folderId, getCurrentLanguage());
   }
 
   public String getWysiwygOnTopic() {
