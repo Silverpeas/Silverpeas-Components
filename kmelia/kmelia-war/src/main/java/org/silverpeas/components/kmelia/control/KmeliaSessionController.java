@@ -2330,10 +2330,12 @@ public class KmeliaSessionController extends AbstractComponentSessionController
 
   public void cutPublication(String pubId) throws ClipboardException {
     PublicationDetail pub = getPublicationDetail(pubId);
-    // Can only copy user accessed publication
+    final NodePK currentFolder = getCurrentFolderPK();
+    // Can only cut a publication the user accesses and can remove from the current folder
     PublicationAccessControl publicationAccessController = PublicationAccessControl.get();
-    if (publicationAccessController.isUserAuthorized(getUserId(), pub.getPK())) {
-      PublicationSelection pubSelect = new PublicationSelection(pub, getCurrentFolderPK());
+    if (publicationAccessController.isUserAuthorized(getUserId(), pub.getPK()) &&
+        canBeCutFrom(pub, currentFolder)) {
+      PublicationSelection pubSelect = new PublicationSelection(pub, currentFolder);
       pubSelect.setCut(true);
 
       addClipboardSelection(pubSelect);
@@ -2342,6 +2344,62 @@ public class KmeliaSessionController extends AbstractComponentSessionController
           .warn("Security alert from user {0} trying to cut publication {1}", getUserId(), pubId);
       throw new ClipboardException("Security purpose, access to publication is forbidden");
     }
+  }
+
+  /**
+   * Can the specified publication be cut by the current user from the given folder? The
+   * publication must be in that folder, either as an original or as an alias, and the user must be
+   * allowed to remove it from there.
+   * @param pub the publication to cut.
+   * @param folder the folder from which the publication is cut.
+   * @return true if the publication can be cut from the folder, false otherwise.
+   */
+  boolean canBeCutFrom(final PublicationDetail pub, final NodePK folder) {
+    return getPublicationService().getAllLocations(pub.getPK()).contains(folder) &&
+        KmeliaPublicationHelper.isCanBeCut(folder.getInstanceId(), getUserId(),
+            getUserTopicProfile(folder.getId()), pub.getCreator());
+  }
+
+  /**
+   * Can the publications in the clipboard be pasted by the current user into the given folder? The
+   * user must be allowed to create publications in it.
+   * @param folder the folder into which the publications are pasted.
+   * @return true if publications can be pasted into the folder, false otherwise.
+   */
+  boolean canPastePublicationsInto(final NodeDetail folder) {
+    final String profile = getUserTopicProfile(folder.getNodePK().getId());
+    return isPublicationAllowed(folder.isRoot()) && profile != null &&
+        KmeliaPublicationHelper.isCreationAllowed(folder.getNodePK(), profile);
+  }
+
+  /**
+   * Can the folders in the clipboard be pasted by the current user into the given folder? The
+   * user must be allowed to create folders in it, that is to say to be an administrator of it.
+   * @param folder the folder into which the folders are pasted.
+   * @return true if folders can be pasted into the folder, false otherwise.
+   */
+  boolean canPasteFoldersInto(final NodeDetail folder) {
+    return isTopicAdmin(folder.getNodePK().getId());
+  }
+
+  /**
+   * Gets the objects in the clipboard the current user can paste into the given folder: the
+   * publications if the user can create publications in it, the folders if the user can create
+   * folders in it.
+   * @param folder the folder into which the clipboard is pasted.
+   * @return the objects of the clipboard that can be pasted into the folder.
+   * @throws ClipboardException if the clipboard cannot be read.
+   */
+  List<ClipboardSelection> getPastableSelections(final NodeDetail folder)
+      throws ClipboardException {
+    final boolean publicationsPastable = canPastePublicationsInto(folder);
+    final boolean foldersPastable = canPasteFoldersInto(folder);
+    return getClipboardSelectedObjects().stream()
+        .filter(Objects::nonNull)
+        .filter(s -> (publicationsPastable &&
+            s.isDataFlavorSupported(PublicationSelection.PublicationDetailFlavor)) ||
+            (foldersPastable && s.isDataFlavorSupported(NodeSelection.NodeDetailFlavor)))
+        .toList();
   }
 
   private void cutPublications(List<PublicationPK> pubPKs) throws ClipboardException {
@@ -2388,17 +2446,13 @@ public class KmeliaSessionController extends AbstractComponentSessionController
     pasteDetail.setUserId(getUserId());
     try {
       final NodeDetail targetNode = getNodeHeader(pasteDetail.getToPK().getId());
-      final Collection<ClipboardSelection> selectedObjects = getClipboardSelectedObjects();
+      final List<ClipboardSelection> selectedObjects = getPastableSelections(targetNode);
       final List<PublicationPK> pubPkMoved = new ArrayList<>();
       final List<PublicationPK> publicationPkCopied = new ArrayList<>();
       final List<NodePK> nodePkMoved = new ArrayList<>();
       final List<NodePK> nodePkCopied = new ArrayList<>();
       for (ClipboardSelection selection : selectedObjects) {
-        if (selection == null) {
-          continue;
-        }
-        if (selection.isDataFlavorSupported(PublicationSelection.PublicationDetailFlavor)
-            && isPublicationAllowed(targetNode.isRoot())) {
+        if (selection.isDataFlavorSupported(PublicationSelection.PublicationDetailFlavor)) {
           PublicationSelection.TransferData data =
               (PublicationSelection.TransferData) selection.getTransferData(
                   PublicationSelection.PublicationDetailFlavor);
@@ -2435,15 +2489,13 @@ public class KmeliaSessionController extends AbstractComponentSessionController
           .toTargets(t -> t.getTargetPKs().add(targetNode.getNodePK()))
           .setLanguage(() -> currentLanguage)
           .execute(() -> {
-            selectedObjects.stream()
-                .filter(Objects::nonNull)
-                .forEach(s -> {
-                  try {
-                    pasteClipboardSelection(s, pasteDetail, targetNode);
-                  } catch (UnsupportedFlavorException e) {
-                    throw new KmeliaRuntimeException(e);
-                  }
-                });
+            selectedObjects.forEach(s -> {
+              try {
+                pasteClipboardSelection(s, pasteDetail, targetNode);
+              } catch (UnsupportedFlavorException e) {
+                throw new KmeliaRuntimeException(e);
+              }
+            });
             return null;
           });
 

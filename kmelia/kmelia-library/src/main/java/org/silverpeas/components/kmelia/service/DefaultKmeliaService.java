@@ -91,6 +91,7 @@ import org.silverpeas.core.process.annotation.SimulationActionProcess;
 import org.silverpeas.core.reminder.Reminder;
 import org.silverpeas.core.security.authorization.AccessControlContext;
 import org.silverpeas.core.security.authorization.ComponentAccessControl;
+import org.silverpeas.core.security.authorization.ForbiddenRuntimeException;
 import org.silverpeas.core.security.authorization.NodeAccessControl;
 import org.silverpeas.core.security.authorization.PublicationAccessControl;
 import org.silverpeas.core.silverstatistics.access.model.HistoryByUser;
@@ -1132,22 +1133,35 @@ public class DefaultKmeliaService implements KmeliaService, KmeliaDeleter {
   @Override
   public void movePublicationInSameApplication(@SourcePK PublicationPK pubPK, @TargetPK NodePK from,
       KmeliaPasteDetail pasteContext) {
-    PublicationDetail pub = getPublicationDetail(pubPK);
-    String userId = pasteContext.getUserId();
-    NodePK to = pasteContext.getToPK();
-
-    // check if user can cut publication from source folder
-    String profile = getUserTopicProfile(from, userId);
-    boolean cutAllowed = KmeliaPublicationHelper.isCanBeCut(
-        from.getComponentName(), userId, profile, pub.getCreator());
-
-    // check if user can paste publication into target folder
-    String profileInTarget = getUserTopicProfile(to, userId);
-    boolean pasteAllowed = KmeliaPublicationHelper.isCreationAllowed(to, profileInTarget);
-
-    if (cutAllowed && pasteAllowed) {
-      movePublicationInSameApplication(pub, to, pasteContext);
+    final PublicationDetail pub = getPublicationDetail(pubPK);
+    final String userId = pasteContext.getUserId();
+    final NodePK to = pasteContext.getToPK();
+    // the publication is loaded by its identifier alone: it must be really in the source folder,
+    // so that it is neither taken from another instance nor from a folder the user cannot cut from
+    if (pub == null || !from.getInstanceId().equals(to.getInstanceId()) ||
+        !isMainlyLocatedIn(pub, from) || !canBeCut(pub, from, userId) ||
+        !canBePasted(to, userId)) {
+      throw new ForbiddenRuntimeException(
+          "The user " + userId + " isn't allowed to move the publication " + pubPK.getId());
     }
+    movePublicationInSameApplication(pub, to, pasteContext);
+  }
+
+  private boolean isMainlyLocatedIn(final PublicationDetail pub, final NodePK folder) {
+    return publicationService.getMainLocation(pub.getPK())
+        .filter(folder::equals)
+        .isPresent();
+  }
+
+  private boolean canBeCut(final PublicationDetail pub, final NodePK folder, final String userId) {
+    final String profile = getUserTopicProfile(folder, userId);
+    return KmeliaPublicationHelper.isCanBeCut(folder.getInstanceId(), userId, profile,
+        pub.getCreator());
+  }
+
+  private boolean canBePasted(final NodePK folder, final String userId) {
+    final String profile = getUserTopicProfile(folder, userId);
+    return profile != null && KmeliaPublicationHelper.isCreationAllowed(folder, profile);
   }
 
   private void movePublicationInSameApplication(PublicationDetail pub, NodePK to,
