@@ -125,7 +125,14 @@
         loadOlder();
       }
     });
-    window.requestAnimationFrame(() => {
+    // Let draft restoration and layout measurements finish before positioning once.
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => {
+      const position = new Event('discussion:initial-position', {cancelable: true});
+      if (!document.dispatchEvent(position)) {
+        document.documentElement.classList.remove('discussion-initializing');
+        observer.observe(older);
+        return;
+      }
       const hash = window.location.hash.slice(1);
       const focused = discussion.dataset.messageId ? 'message-' + discussion.dataset.messageId : hash;
       const target = focused.startsWith('message-') ? document.getElementById(focused) : null;
@@ -136,8 +143,9 @@
       } else {
         scroller.scrollTop = scroller.scrollHeight;
       }
+      document.documentElement.classList.remove('discussion-initializing');
       observer.observe(older);
-    });
+    }));
     window.addEventListener('pagehide', () => observer.disconnect(), {once: true});
   });
 })();

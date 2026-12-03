@@ -51,6 +51,7 @@
 <head>
   <meta charset="UTF-8"/>
   <title><c:out value="${instanceInfo.title}"/></title>
+  <script src="<c:url value='/discussion/jsp/javaScript/discussion-initial-display.js'/>"></script>
   <view:looknfeel/>
   <view:includePlugin name="preview"/>
   <view:includePlugin name="userZoom"/>

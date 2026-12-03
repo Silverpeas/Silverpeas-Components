@@ -28,7 +28,7 @@ async function open(browser, unreadAt = 0, hash = '', focus = '') {
   }, hash);
   await page.addScriptTag({path: path.join(__dirname,'../../main/webapp/discussion/jsp/javaScript/discussion.js')});
   await page.evaluate(() => document.dispatchEvent(new Event('DOMContentLoaded')));
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   return page;
 }
 
