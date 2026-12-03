@@ -25,120 +25,230 @@ package org.silverpeas.components.kmelia.web;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.silverpeas.components.kmelia.service.KmeliaService;
+import org.silverpeas.core.admin.service.OrganizationController;
 import org.silverpeas.core.admin.user.model.SilverpeasRole;
+import org.silverpeas.core.admin.user.model.User;
 import org.silverpeas.core.contribution.publication.model.PublicationDetail;
 import org.silverpeas.core.contribution.publication.model.PublicationPK;
+import org.silverpeas.core.security.authorization.AccessControlContext;
+import org.silverpeas.core.security.authorization.AccessControlOperation;
+import org.silverpeas.core.security.authorization.PublicationAccessControl;
+import org.silverpeas.core.test.unit.extention.JEETestContext;
+import org.silverpeas.core.web.rs.RESTRequestContext;
+import org.silverpeas.core.webapi.publication.PublicationEntity;
+import org.silverpeas.kernel.test.annotations.TestManagedMock;
+import org.silverpeas.kernel.test.annotations.TestedBean;
+import org.silverpeas.kernel.test.extension.EnableSilverTestEnv;
 
 import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.core.Response.Status;
+import java.util.List;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Verifies the checks guarding the writing of the publications. The authorization performed by the
- * REST framework only validates the access of the user to the component instance referred by the
- * URL, whatever the role played in it, whereas the publication to update is entirely defined by the
- * request body.
+ * Unit tests on the writing of the publications through the REST publication resource of Kmelia.
+ * The authorization performed by the REST framework only validates the access of the user to the
+ * component instance referred by the URL, whatever the role played in it, whereas the publication
+ * to update is entirely defined by the request body: its identifier, its component instance and
+ * its authorship are all given by the client. They guard the resource against the update of a
+ * publication of another component instance, against the update of a publication the user isn't
+ * allowed to modify, and against the usurpation of the authorship of the publication.
  * @author mmoquillon
  */
+@EnableSilverTestEnv(context = JEETestContext.class)
 class KmeliaResourceTest {
 
   private static final String THE_INSTANCE = "kmelia1";
-  private static final String ANOTHER_INSTANCE = "kmelia2";
+  private static final String ANOTHER_INSTANCE = "kmelia21";
+  private static final String PUBLICATION_ID = "27";
+  private static final String REQUESTER_ID = "2008";
+  private static final String AUTHOR_ID = "2021";
 
-  private KmeliaResource4Test resource;
+  @TestManagedMock
+  private OrganizationController organizationController;
+  @TestManagedMock
+  private KmeliaService kmeliaService;
+  @TestManagedMock
+  private PublicationAccessControl publicationAccessControl;
+  @TestedBean
+  private KmeliaResource testedResource;
+
+  private KmeliaResource resource;
+  private User requester;
 
   @BeforeEach
-  void setup() {
-    resource = new KmeliaResource4Test();
+  void setUpResourceOnBehalfOfTheRequester() {
+    requester = mock(User.class);
+    when(requester.getId()).thenReturn(REQUESTER_ID);
+    resource = onBehalfOfTheRequester(testedResource);
+  }
+
+  /**
+   * The attack of the advisory GHSA-hg79-r7q4-9g79: the body refers the component instance of the
+   * URL whereas the publication with the given identifier is in another one.
+   */
+  @Test
+  void aPublicationOfAnotherInstanceCannotBeUpdatedEvenIfTheBodyClaimsTheOpposite() {
+    givenTheStoredPublication(storedPublicationIn(ANOTHER_INSTANCE));
+    when(publicationAccessControl.isUserAuthorized(eq(REQUESTER_ID), any(PublicationDetail.class),
+        any(AccessControlContext.class))).thenReturn(true);
+
+    assertThat(statusOf(() -> resource.updatePublication(anEntityFor(THE_INSTANCE))),
+        is(Status.FORBIDDEN.getStatusCode()));
+    verify(kmeliaService, never()).updatePublication(any(PublicationDetail.class));
   }
 
   @Test
-  void aPublicationOfAnotherInstanceCannotBeUpdated() {
-    resource.setRole(SilverpeasRole.ADMIN);
-    assertThat(forbiddenStatusOf(() -> resource.checkIsUpdatable(publicationIn(ANOTHER_INSTANCE))),
-        is(Response.Status.FORBIDDEN));
+  void aPublicationOfAnotherInstanceReferredAsSuchCannotBeUpdated() {
+    givenTheStoredPublication(storedPublicationIn(ANOTHER_INSTANCE));
+
+    assertThat(statusOf(() -> resource.updatePublication(anEntityFor(ANOTHER_INSTANCE))),
+        is(Status.FORBIDDEN.getStatusCode()));
+    verify(kmeliaService, never()).updatePublication(any(PublicationDetail.class));
   }
 
   @Test
-  void aPublicationOfTheInstanceCanBeUpdatedByAWriter() {
-    resource.setRole(SilverpeasRole.WRITER);
-    assertDoesNotThrow(() -> resource.checkIsUpdatable(publicationIn(THE_INSTANCE)));
+  void anUnknownPublicationCannotBeUpdated() {
+    givenTheStoredPublication(null);
+
+    assertThat(statusOf(() -> resource.updatePublication(anEntityFor(THE_INSTANCE))),
+        is(Status.FORBIDDEN.getStatusCode()));
+    verify(kmeliaService, never()).updatePublication(any(PublicationDetail.class));
+  }
+
+  /**
+   * A writer cannot modify the publications of the other authors, unless co-writing is enabled: a
+   * rule the access control on the publications enforces.
+   */
+  @Test
+  void aPublicationTheUserIsNotAllowedToModifyCannotBeUpdated() {
+    final PublicationDetail stored = storedPublicationIn(THE_INSTANCE);
+    givenTheStoredPublication(stored);
+    when(publicationAccessControl.isUserAuthorized(eq(REQUESTER_ID), eq(stored),
+        any(AccessControlContext.class))).thenReturn(false);
+
+    assertThat(statusOf(() -> resource.updatePublication(anEntityFor(THE_INSTANCE))),
+        is(Status.FORBIDDEN.getStatusCode()));
+    verify(kmeliaService, never()).updatePublication(any(PublicationDetail.class));
+  }
+
+  @Test
+  void theRightToModifyThePublicationIsChecked() {
+    final PublicationDetail stored = storedPublicationIn(THE_INSTANCE);
+    givenTheStoredPublication(stored);
+    when(publicationAccessControl.isUserAuthorized(eq(REQUESTER_ID), eq(stored),
+        any(AccessControlContext.class))).thenReturn(true);
+
+    resource.updateFrom(anEntityFor(THE_INSTANCE));
+
+    verify(publicationAccessControl).isUserAuthorized(eq(REQUESTER_ID), eq(stored),
+        argThat(c -> c.getOperations().contains(AccessControlOperation.MODIFICATION)));
+  }
+
+  @Test
+  void aPublicationTheUserCanModifyIsUpdatedWithItsStoredAuthorshipAndStatus() {
+    final PublicationDetail stored = storedPublicationIn(THE_INSTANCE);
+    givenTheStoredPublication(stored);
+    when(publicationAccessControl.isUserAuthorized(eq(REQUESTER_ID), eq(stored),
+        any(AccessControlContext.class))).thenReturn(true);
+
+    resource.updateFrom(anEntityFor(THE_INSTANCE));
+
+    final ArgumentCaptor<PublicationDetail> updated =
+        ArgumentCaptor.forClass(PublicationDetail.class);
+    verify(kmeliaService).updatePublication(updated.capture());
+    assertThat(updated.getValue().getPK(), is(stored.getPK()));
+    assertThat(updated.getValue().getName(), is("Overwritten"));
+    assertThat(updated.getValue().getCreatorId(), is(AUTHOR_ID));
+    assertThat(updated.getValue().getUpdaterId(), is(REQUESTER_ID));
+    assertThat(updated.getValue().getStatus(), is(PublicationDetail.VALID_STATUS));
   }
 
   /**
    * Accessing a component instance, which is all the REST framework validates, doesn't entitle to
-   * write into it.
+   * write into it. The refusal must be reported as such and not as an unavailability of the
+   * service.
    */
   @Test
-  void aPublicationCannotBeUpdatedByAUserWithoutTheWriterRole() {
-    resource.setRole(SilverpeasRole.READER);
-    assertThat(forbiddenStatusOf(() -> resource.checkIsUpdatable(publicationIn(THE_INSTANCE))),
-        is(Response.Status.FORBIDDEN));
-  }
-
-  @Test
-  void aPublicationCannotBeUpdatedByAUserPlayingNoRole() {
-    resource.setRole(null);
-    assertThat(forbiddenStatusOf(() -> resource.checkIsUpdatable(publicationIn(THE_INSTANCE))),
-        is(Response.Status.FORBIDDEN));
-  }
-
-  @Test
-  void writingIsGrantedToTheRolesAboveTheWriterOne() {
-    for (final SilverpeasRole role : new SilverpeasRole[]{SilverpeasRole.WRITER,
-        SilverpeasRole.PUBLISHER, SilverpeasRole.ADMIN}) {
-      resource.setRole(role);
-      assertDoesNotThrow(resource::checkIsWriter, "the role " + role + " should be granted");
-    }
-  }
-
-  @Test
-  void writingIsDeniedToTheRolesBelowTheWriterOne() {
+  void aPublicationCannotBeCreatedByAUserWithoutTheWriterRole() {
     for (final SilverpeasRole role : new SilverpeasRole[]{SilverpeasRole.READER,
         SilverpeasRole.USER}) {
-      resource.setRole(role);
+      givenTheRequesterPlays(role);
       assertThat("the role " + role + " should be denied",
-          forbiddenStatusOf(resource::checkIsWriter), is(Response.Status.FORBIDDEN));
+          statusOf(() -> resource.savePublication("0", anEntityFor(THE_INSTANCE))),
+          is(Status.FORBIDDEN.getStatusCode()));
     }
+    verify(kmeliaService, never()).createPublicationIntoTopic(any(), any());
   }
 
-  private PublicationDetail publicationIn(final String instanceId) {
-    final PublicationDetail publication = mock(PublicationDetail.class);
-    when(publication.getPK()).thenReturn(new PublicationPK("6", instanceId));
-    return publication;
-  }
-
-  private Response.StatusType forbiddenStatusOf(final Runnable check) {
-    final WebApplicationException error = assertThrows(WebApplicationException.class, check::run);
-    return error.getResponse().getStatusInfo();
+  private void givenTheRequesterPlays(final SilverpeasRole role) {
+    when(organizationController.getUserSilverpeasRolesOn(requester, THE_INSTANCE))
+        .thenReturn(List.of(role));
+    // the highest role of the user is computed once per resource instance (per request)
+    resource = onBehalfOfTheRequester(testedResource);
   }
 
   /**
-   * The component instance and the role are the ones the REST framework resolves from the URL and
-   * from the profiles of the user, which are out of the scope of the checks verified here.
+   * The component instance and the requester are the ones the REST framework resolves from the
+   * URL and from the authentication, which are out of the scope of the checks verified here.
    */
-  private static class KmeliaResource4Test extends KmeliaResource {
+  private KmeliaResource onBehalfOfTheRequester(final KmeliaResource bean) {
+    final KmeliaResource requested = spy(bean);
+    doReturn(THE_INSTANCE).when(requested).getComponentId();
+    final RESTRequestContext context = mock(RESTRequestContext.class);
+    when(context.getUser()).thenReturn(requester);
+    doReturn(context).when(requested).getSilverpeasContext();
+    return requested;
+  }
 
-    private SilverpeasRole role;
+  private void givenTheStoredPublication(final PublicationDetail stored) {
+    when(kmeliaService.getPublicationDetail(new PublicationPK(PUBLICATION_ID, THE_INSTANCE)))
+        .thenReturn(stored);
+  }
 
-    void setRole(final SilverpeasRole role) {
-      this.role = role;
-    }
+  private PublicationDetail storedPublicationIn(final String instanceId) {
+    final PublicationDetail stored = PublicationDetail.builder()
+        .setPk(new PublicationPK(PUBLICATION_ID, instanceId))
+        .setNameAndDescription("Original", "The original publication")
+        .build();
+    stored.setCreatorId(AUTHOR_ID);
+    stored.setUpdaterId(AUTHOR_ID);
+    stored.setStatus(PublicationDetail.VALID_STATUS);
+    return stored;
+  }
 
-    @Override
-    public String getComponentId() {
-      return THE_INSTANCE;
-    }
+  /**
+   * The body of the request as sent by the client: the publication is said to be in the given
+   * component instance and to be authored by the requester.
+   */
+  private PublicationEntity anEntityFor(final String instanceId) {
+    final PublicationDetail sent = PublicationDetail.builder()
+        .setPk(new PublicationPK(PUBLICATION_ID, instanceId))
+        .setNameAndDescription("Overwritten", "the requester was here")
+        .build();
+    sent.setCreatorId(REQUESTER_ID);
+    sent.setUpdaterId(REQUESTER_ID);
+    final PublicationEntity entity = mock(PublicationEntity.class);
+    when(entity.toPublicationDetail()).thenReturn(sent);
+    return entity;
+  }
 
-    @Override
-    public SilverpeasRole getHighestUserRole() {
-      return role;
-    }
+  private int statusOf(final Runnable request) {
+    final WebApplicationException error = assertThrows(WebApplicationException.class, request::run);
+    return error.getResponse().getStatus();
   }
 }
