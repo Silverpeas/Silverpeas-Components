@@ -329,6 +329,12 @@ function addAppAsFavorite() {
 function initOperations(id, op) {
   $("#menutoggle").css({'display': 'block'});
 
+  // Keep the permalink actions added by Core when rebuilding the folder menu.
+  const permalinkOperations = Array.from(oMenu.element.querySelectorAll(
+      '#copy-space-permalink, #copy-application-permalink'), function(item) {
+    const link = item.querySelector('a');
+    return {id: item.id, label: link.innerHTML, url: link.getAttribute('href')};
+  });
   oMenu.clearContent();
   $('#menubar-creation-actions').empty();
 
@@ -673,6 +679,14 @@ function initOperations(id, op) {
     });
     oMenu.addItem(menuItem, groupIndex);
   }
+
+  permalinkOperations.forEach(function(operation) {
+    oMenu.addItem(new YAHOO.widget.MenuItem(operation.label, {
+      id: operation.id,
+      url: operation.url
+    }), groupIndex);
+    menuEmpty = false;
+  });
 
   oMenu.render();
 
