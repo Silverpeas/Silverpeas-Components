@@ -829,7 +829,21 @@ public class KmeliaSessionController extends AbstractComponentSessionController
     return getKmeliaService().getSubTopicDetail(getNodePK(subTopicId));
   }
 
+  /**
+   * Creates the specified folder as a child of the given parent folder. Only an administrator of
+   * the parent folder can create a folder into it.
+   * @param nd the folder to create.
+   * @param alertType the type of notification: notify all the users ("All"), only the publishers
+   * ("publisher"), or nobody ("None").
+   * @param parentId the unique identifier of the parent folder.
+   * @return the identifier of the created folder.
+   * @throws ForbiddenRuntimeException if the user isn't an administrator of the parent folder.
+   */
   public synchronized NodePK addSubTopic(NodeDetail nd, String alertType, String parentId) {
+    if (!isTopicAdmin(parentId)) {
+      throw new ForbiddenRuntimeException(
+          "The user " + getUserId() + " isn't allowed to create a folder into " + parentId);
+    }
     nd.getNodePK().setSpace(getSpaceId());
     nd.getNodePK().setComponentName(getComponentId());
     nd.setCreatorId(getUserId());
@@ -883,8 +897,21 @@ public class KmeliaSessionController extends AbstractComponentSessionController
     return null;
   }
 
+  /**
+   * Changes the visibility of the specified folder. Only an administrator of the folder can change
+   * it.
+   * @param newStatus the new status of the folder: visible or invisible.
+   * @param topicId the unique identifier of the folder.
+   * @param recursiveChanges true if the status of all the sub-folders has to be changed too.
+   * @throws ForbiddenRuntimeException if the user isn't an administrator of the folder.
+   */
   public synchronized void changeTopicStatus(String newStatus, String topicId,
       boolean recursiveChanges) {
+    if (!isTopicAdmin(topicId)) {
+      throw new ForbiddenRuntimeException(
+          "The user " + getUserId() + " isn't allowed to change the status of the folder " +
+              topicId);
+    }
     getKmeliaService().changeTopicStatus(newStatus, getNodePK(topicId), recursiveChanges);
   }
 
