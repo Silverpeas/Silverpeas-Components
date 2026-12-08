@@ -104,9 +104,11 @@
     </c:if>
   </c:if>
   <c:if test="${not isAnonymous and not isAccessGuest}">
-    <view:operationSeparator/>
-    <view:operation action="angularjs:calMng.importICalEvents(almanachCalendar.getCalendars())"
-                    altText="${importEventLabel}"/>
+    <c:if test='${highestUserRole.isGreaterThanOrEquals(adminRole)}'>
+      <view:operationSeparator/>
+      <view:operation action="angularjs:calMng.importICalEvents(almanachCalendar.getCalendars())"
+                      altText="${importEventLabel}"/>
+    </c:if>
     <view:operationSeparator/>
     <view:operation action="angularjs:viewMyCalendar()"
                     altText="${viewMyCalendarLabel}"/>
