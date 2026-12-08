@@ -170,6 +170,9 @@ public class SuggestionRepository implements EntityRepository<Suggestion> {
   }
 
   private Suggestion decorate(final Suggestion suggestion, final SuggestionCriteria criteria) {
+    if (suggestion == null) {
+      return null;
+    }
     if (criteria.mustLoadWysiwygContent()) {
       withContent(suggestion);
     }
