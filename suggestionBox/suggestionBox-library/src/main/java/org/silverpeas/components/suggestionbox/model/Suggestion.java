@@ -244,6 +244,34 @@ public class Suggestion extends SilverpeasJpaEntity<Suggestion, UuidIdentifier>
   }
 
   /**
+   * Is the specified user can access this suggestion?
+   * <p>
+   * The user has first to be authorized to access the suggestion box. Then, a validated suggestion
+   * is accessible to any such user, whereas a suggestion not yet validated (in draft, refused or
+   * pending validation) is only accessible to its author and to the administrators of the
+   * platform, and, while it is pending validation, to the moderators of the suggestion box (the
+   * publishers and the administrators of the application). The NONE suggestion is accessible to
+   * nobody.
+   * </p>
+   * @param user a user in Silverpeas.
+   * @return true if the user can access this suggestion, false otherwise.
+   */
+  @Override
+  public boolean canBeAccessedBy(final User user) {
+    if (isNotDefined() || !ValidableContribution.super.canBeAccessedBy(user)) {
+      return false;
+    }
+    return getValidation().isValidated() || user.isAccessAdmin() ||
+        user.getId().equals(getCreatorId()) ||
+        (getValidation().isPendingValidation() && isModerator(user));
+  }
+
+  private boolean isModerator(final User user) {
+    return getSuggestionBox().getHighestUserRole(user)
+        .isGreaterThanOrEquals(SilverpeasRole.PUBLISHER);
+  }
+
+  /**
    * Is this suggestion publishable by the specified user?
    *
    * @param user the aimed user.
