@@ -25,7 +25,15 @@ package org.silverpeas.components.discussion.service;
 
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
+import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.silverpeas.components.discussion.notification.DiscussionChannelGrantDispatcher;
+import org.silverpeas.core.admin.service.OrganizationController;
 import java.util.List;
 import org.silverpeas.components.discussion.model.Conversation;
 import org.silverpeas.components.discussion.model.DiscussionReadState;
@@ -37,7 +45,7 @@ import org.silverpeas.core.admin.user.model.SilverpeasRole;
 import org.silverpeas.core.admin.user.model.User;
 import org.silverpeas.core.annotation.Service;
 
-/** Public channels inherit instance permissions. Archiving retains their history and links. */
+/** Manages channels and their access rules within a Discussion instance. */
 @Service
 @Transactional
 public class DiscussionChannelService {
@@ -59,11 +67,50 @@ public class DiscussionChannelService {
   @Inject
   private DiscussionChangeDispatcher changes;
   @Inject
-  private ConversationService conversationService;
+  private OrganizationController organization;
+  @Inject
+  private DiscussionChannelGrantDispatcher grantsDispatcher;
+
+  public record GrantOption(String id, String label) {
+    public String getId() { return id; }
+    public String getLabel() { return label; }
+  }
+
+  public List<GrantOption> grantOptions(String instanceId) {
+    access.require(instanceId, SilverpeasRole.ADMIN);
+    var users = Arrays.stream(organization.<User>getAllUsers(instanceId))
+        .filter(user -> access.role(instanceId, user) == SilverpeasRole.WRITER)
+        .map(user -> new GrantOption("u:" + user.getId(), user.getDisplayedName()));
+    var groups = access.writerGroupIds(instanceId).stream().map(organization::<org.silverpeas.core.admin.user.model.Group>getGroup)
+        .filter(Objects::nonNull).map(group -> new GrantOption("g:" + group.getId(), group.getName()));
+    return Stream.concat(users, groups).sorted(Comparator.comparing(GrantOption::label,
+        String.CASE_INSENSITIVE_ORDER).thenComparing(GrantOption::id)).toList();
+  }
+
+  private void applyGrants(Conversation channel, Set<String> grants) {
+    if (grants != null) {
+      var eligible = grantOptions(channel.getComponentInstanceId()).stream().map(GrantOption::id)
+          .collect(Collectors.toSet());
+      if (!eligible.containsAll(grants)) {
+        throw new IllegalArgumentException("Invalid channel writers");
+      }
+    }
+    channel.setWriterGrants(grants);
+    conversations.saveProfile(channel);
+  }
+
+  private Set<String> allowedWriters(Conversation channel) {
+    String instanceId = channel.getComponentInstanceId();
+    return Arrays.stream(organization.<User>getAllUsers(instanceId))
+        .filter(user -> access.role(instanceId, user) == SilverpeasRole.WRITER)
+        .filter(user -> access.canAccess(channel, user))
+        .map(User::getId).collect(Collectors.toCollection(HashSet::new));
+  }
 
   public Conversation select(String instanceId, String scope) {
     access.require(instanceId, SilverpeasRole.WRITER);
     var channel = conversations.channel(instanceId, scope, false);
+    access.require(channel);
     context.select(channel.getScopeKey());
     return channel;
   }
@@ -71,14 +118,17 @@ public class DiscussionChannelService {
   public Conversation selectMessage(String instanceId, String messageId) {
     access.require(instanceId, SilverpeasRole.WRITER);
     var channel = conversations.forMessage(instanceId, messageId);
+    access.require(channel);
     context.select(channel.getScopeKey());
     return channel;
   }
 
   public List<Channel> list(String instanceId) {
-    access.require(instanceId, SilverpeasRole.WRITER);
+    var role = access.require(instanceId, SilverpeasRole.WRITER);
     String user = User.getCurrentRequester().getId();
     return conversations.channels(instanceId).stream()
+        .filter(channel -> role == SilverpeasRole.ADMIN || !channel.isRestricted()
+            || access.canAccess(channel, User.getCurrentRequester()))
         .sorted(Comparator.comparing(Conversation::isMain).reversed()
             .thenComparing(Conversation::isArchived)
             .thenComparing(c -> c.getChannelName() == null ? "" : c.getChannelName(), String.CASE_INSENSITIVE_ORDER))
@@ -111,49 +161,56 @@ public class DiscussionChannelService {
   }
 
   public Conversation create(String instanceId, String name, String description) {
+    return create(instanceId, name, description, null);
+  }
+
+  public Conversation create(String instanceId, String name, String description, Set<String> grants) {
     access.require(instanceId, SilverpeasRole.ADMIN);
     // Serialize channel management through the permanent general channel.
     conversations.main(instanceId, true);
     var channel = Conversation.channel(instanceId, name, description);
     requireUniqueName(conversations.channels(instanceId), channel);
-    channel.createdBy(User.getCurrentRequester());
+    applyGrants(channel, grants);
+    var actor = User.getCurrentRequester();
+    channel.createdBy(actor);
     conversations.save(channel);
-    announce(instanceId, channel);
+    grantsDispatcher.schedule(channel, actor, allowedWriters(channel));
     changes.changed(instanceId);
     return channel;
   }
 
-  private void announce(String instanceId, Conversation channel) {
-    String previous = context.getScope();
-    var user = User.getCurrentRequester();
-    var bundle = org.silverpeas.kernel.bundle.ResourceLocator.getLocalizationBundle(
-        "org.silverpeas.components.discussion.multilang.DiscussionBundle", user.getUserPreferences().getLanguage());
-    String name = channel.getChannelName().replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
-        .replace("*", "\\*").replace("_", "\\_").replace("`", "\\`").replace("~", "\\~");
-    String url = org.silverpeas.core.util.URLUtil.getApplicationURL() + "/Rdiscussion/" + instanceId
-        + "/channels/" + channel.getScopeKey() + "/Main";
-    // This value is Markdown, not HTML: getStringWithParams would HTML-encode the name.
-    String body = java.text.MessageFormat.format(bundle.getString("discussion.channelCreatedMessage"),
-        "[" + name + "](" + url + ")");
-    try {
-      context.select("main");
-      conversationService.publish(instanceId, body);
-    } finally {
-      context.select(previous);
-    }
+  public void update(String instanceId, String scope, String name, String description, boolean archived) {
+    update(instanceId, scope, new ChannelSettings(name, description, archived, null), false);
   }
 
-  public void update(String instanceId, String scope, String name, String description, boolean archived) {
+  public record ChannelSettings(String name, String description, boolean archived, Set<String> grants) { }
+
+  public void update(String instanceId, String scope, ChannelSettings settings) {
+    update(instanceId, scope, settings, true);
+  }
+
+  private void update(String instanceId, String scope, ChannelSettings settings,
+      boolean updateGrants) {
     access.require(instanceId, SilverpeasRole.ADMIN);
     conversations.main(instanceId, true);
     var channel = conversations.channel(instanceId, scope, true);
     // Read before changing a managed entity: the query can trigger a JPA auto-flush.
     var existingChannels = conversations.channels(instanceId);
-    channel.rename(name, description);
+    var previous = updateGrants ? allowedWriters(channel) : Set.<String>of();
+    channel.rename(settings.name(), settings.description());
     requireUniqueName(existingChannels, channel);
-    channel.setArchived(archived);
-    channel.updatedBy(User.getCurrentRequester());
+    channel.setArchived(settings.archived());
+    if (updateGrants) {
+      applyGrants(channel, settings.grants());
+    }
+    var actor = User.getCurrentRequester();
+    channel.updatedBy(actor);
     conversations.save(channel);
+    if (updateGrants && !channel.isArchived()) {
+      var added = allowedWriters(channel);
+      added.removeAll(previous);
+      grantsDispatcher.schedule(channel, actor, added);
+    }
     changes.changed(instanceId);
   }
 

@@ -29,7 +29,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,12 +37,10 @@ import org.silverpeas.components.discussion.model.DiscussionMessage;
 import org.silverpeas.components.discussion.notification.DiscussionChangeDispatcher;
 import org.silverpeas.components.discussion.repository.ConversationRepository;
 import org.silverpeas.components.discussion.repository.DiscussionMessageRepository;
-import org.silverpeas.core.admin.user.model.SilverpeasRole;
 import org.silverpeas.core.admin.user.model.User;
 import org.silverpeas.core.contribution.attachment.AttachmentService;
 import org.silverpeas.core.contribution.attachment.model.SimpleDocument;
 import org.silverpeas.core.contribution.attachment.model.SimpleDocumentPK;
-import org.silverpeas.core.security.authorization.ComponentAccessController;
 import org.silverpeas.core.test.unit.extention.JEETestContext;
 import org.silverpeas.core.wbe.WbeHostManager;
 import org.silverpeas.kernel.test.annotations.TestManagedMock;
@@ -57,7 +54,7 @@ import static org.mockito.Mockito.*;
 class DiscussionDocumentEditionServiceTest {
   @TestManagedMock private AttachmentService attachments;
   @TestManagedMock private WbeHostManager editor;
-  @TestManagedMock private ComponentAccessController access;
+  @TestManagedMock private DiscussionAccess access;
   @TestManagedMock private DiscussionMessageRepository messages;
   @TestManagedMock private ConversationRepository conversations;
   @TestManagedMock private DiscussionUploadSettings limits;
@@ -96,8 +93,7 @@ class DiscussionDocumentEditionServiceTest {
     when(conversations.forMessage("discussion1", "message1")).thenReturn(conversation);
     when(editor.isEnabled()).thenReturn(true);
     when(editor.isHandled(any())).thenReturn(true);
-    when(access.isUserAuthorized("writer", "discussion1")).thenReturn(true);
-    when(access.getUserRoles(eq("writer"), eq("discussion1"), any())).thenReturn(Set.of(SilverpeasRole.WRITER));
+    when(access.canAccess(conversation, user)).thenReturn(true);
     when(limits.forInstance("discussion1")).thenReturn(new DiscussionUploadSettings.Limits(4, 5, 1));
   }
 
@@ -192,9 +188,9 @@ class DiscussionDocumentEditionServiceTest {
     assertFalse(file.canBeModifiedBy(user));
     assertTrue(file.canBeAccessedBy(user));
     when(conversation.isArchived()).thenReturn(false);
-    when(access.isUserAuthorized("writer", "discussion1")).thenReturn(false);
+    when(access.canAccess(conversation, user)).thenReturn(false);
     assertFalse(file.canBeAccessedBy(user));
-    when(access.isUserAuthorized("writer", "discussion1")).thenReturn(true);
+    when(access.canAccess(conversation, user)).thenReturn(true);
     when(message.isDeleted()).thenReturn(true);
     assertFalse(file.canBeModifiedBy(user));
     assertThrows(SecurityException.class, this::open);

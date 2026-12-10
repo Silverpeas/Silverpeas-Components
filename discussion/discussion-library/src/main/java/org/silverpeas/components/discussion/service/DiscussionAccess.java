@@ -24,6 +24,13 @@
 package org.silverpeas.components.discussion.service;
 
 import jakarta.inject.Inject;
+import java.util.Arrays;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.silverpeas.components.discussion.model.Conversation;
+import org.silverpeas.core.admin.service.OrganizationController;
 import org.silverpeas.core.admin.user.model.SilverpeasRole;
 import org.silverpeas.core.admin.user.model.User;
 import org.silverpeas.core.annotation.Service;
@@ -38,16 +45,55 @@ public class DiscussionAccess {
 
   public SilverpeasRole require(String instanceId, SilverpeasRole minimum) {
     SilverpeasRole requiredRole = minimum == SilverpeasRole.READER ? SilverpeasRole.WRITER : minimum;
-    User user = User.getCurrentRequester();
-    if (user == null || !accessController.isUserAuthorized(user.getId(), instanceId)) {
-      throw new SecurityException("Discussion access denied");
-    }
-    SilverpeasRole role = SilverpeasRole.getHighestFrom(accessController.getUserRoles(
-        user.getId(), instanceId, AccessControlContext.init()));
-    if (role == null || !role.isGreaterThanOrEquals(requiredRole)
-        || user.isAccessGuest() || user.isAnonymous()) {
+    SilverpeasRole role = role(instanceId, User.getCurrentRequester());
+    if (role == null || !role.isGreaterThanOrEquals(requiredRole)) {
       throw new SecurityException("Discussion operation denied");
     }
     return role;
+  }
+
+  @Inject
+  private OrganizationController organization;
+
+  public SilverpeasRole role(String instanceId, User user) {
+    if (user == null || user.isAnonymous() || user.isAccessGuest() || user.isRemovedState()
+        || user.isDeletedState() || user.isDeactivatedState()
+        || !accessController.isUserAuthorized(user.getId(), instanceId)) {
+      return null;
+    }
+    return SilverpeasRole.getHighestFrom(accessController.getUserRoles(user.getId(), instanceId,
+        AccessControlContext.init()));
+  }
+
+  public boolean canAccess(Conversation channel, User user) {
+    var role = role(channel.getComponentInstanceId(), user);
+    return role == SilverpeasRole.ADMIN || role == SilverpeasRole.WRITER
+        && (!channel.isRestricted() || hasGrant(channel, user.getId()));
+  }
+
+  public void require(Conversation channel) {
+    if (channel.isRestricted() && !canAccess(channel, User.getCurrentRequester())) {
+      throw new SecurityException("Discussion channel access denied");
+    }
+  }
+
+  private boolean hasGrant(Conversation channel, String userId) {
+    var grants = channel.getWriterGrants();
+    if (grants.contains("u:" + userId)) {
+      return true;
+    }
+    var writerGroups = writerGroupIds(channel.getComponentInstanceId());
+    return Arrays.stream(organization.getAllGroupIdsOfUser(userId))
+        .anyMatch(id -> writerGroups.contains(id) && grants.contains("g:" + id));
+  }
+
+  public Set<String> writerGroupIds(String instanceId) {
+    var instance = organization.getComponentInst(instanceId);
+    if (instance == null) {
+      return Set.of();
+    }
+    return Stream.of(instance.getProfileInst("writer"), instance.getInheritedProfileInst("writer"))
+        .filter(Objects::nonNull).flatMap(profile -> profile.getAllGroups().stream())
+        .collect(Collectors.toSet());
   }
 }

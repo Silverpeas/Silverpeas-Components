@@ -59,6 +59,10 @@ public class DiscussionInstancePreDestruction implements ComponentInstancePreDes
   }
 
   private void destroyConversation(Conversation conversation) {
+    if (conversation.isRestricted()) {
+      conversation.setWriterGrants(null);
+      conversations.saveProfile(conversation);
+    }
     seen.deleteConversation(conversation.getId());
     likes.deleteConversation(conversation.getId());
     messages.deleteConversation(conversation.getId());

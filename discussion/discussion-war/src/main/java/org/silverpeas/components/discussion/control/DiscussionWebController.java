@@ -42,6 +42,7 @@ import org.silverpeas.core.web.mvc.controller.ComponentContext;
 import org.silverpeas.core.web.mvc.controller.MainSessionController;
 import org.silverpeas.core.web.mvc.webcomponent.annotation.Homepage;
 import org.silverpeas.core.web.mvc.webcomponent.annotation.LowestRoleAccess;
+import org.silverpeas.core.web.mvc.webcomponent.annotation.RedirectTo;
 import org.silverpeas.core.web.mvc.webcomponent.annotation.RedirectToInternal;
 import org.silverpeas.core.web.mvc.webcomponent.annotation.RedirectToInternalJsp;
 import org.silverpeas.core.web.mvc.webcomponent.annotation.WebComponentController;
@@ -92,7 +93,7 @@ public class DiscussionWebController extends
   }
 
   @GET
-  @LowestRoleAccess(SilverpeasRole.WRITER)
+  @LowestRoleAccess(value = SilverpeasRole.WRITER, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("Main")
   @Homepage
   @RedirectToInternalJsp("discussion.jsp")
@@ -103,7 +104,7 @@ public class DiscussionWebController extends
   }
 
   @GET
-  @LowestRoleAccess(SilverpeasRole.WRITER)
+  @LowestRoleAccess(value = SilverpeasRole.WRITER, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("messages/{id}")
   @RedirectToInternalJsp("discussion.jsp")
   public void message(DiscussionWebRequestContext context) {
@@ -122,7 +123,7 @@ public class DiscussionWebController extends
   }
 
   @GET
-  @LowestRoleAccess(SilverpeasRole.WRITER)
+  @LowestRoleAccess(value = SilverpeasRole.WRITER, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("threads/{root}")
   @RedirectToInternalJsp("discussion.jsp")
   public void thread(DiscussionWebRequestContext context) {
@@ -580,7 +581,7 @@ public class DiscussionWebController extends
   }
 
   @GET
-  @LowestRoleAccess(SilverpeasRole.WRITER)
+  @LowestRoleAccess(value = SilverpeasRole.WRITER, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("channels/{channel}/Main")
     @RedirectToInternalJsp("discussion.jsp")
   public void channelHome(DiscussionWebRequestContext context) {
@@ -588,7 +589,7 @@ public class DiscussionWebController extends
   }
 
   @GET
-  @LowestRoleAccess(SilverpeasRole.WRITER)
+  @LowestRoleAccess(value = SilverpeasRole.WRITER, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("channels/{channel}/messages/{id}")
   @RedirectToInternalJsp("discussion.jsp")
   public void channelMessage(DiscussionWebRequestContext context) {
@@ -596,7 +597,7 @@ public class DiscussionWebController extends
   }
 
   @GET
-  @LowestRoleAccess(SilverpeasRole.WRITER)
+  @LowestRoleAccess(value = SilverpeasRole.WRITER, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("channels/{channel}/threads/{root}")
   @RedirectToInternalJsp("discussion.jsp")
   public void channelThread(DiscussionWebRequestContext context) {
@@ -810,7 +811,7 @@ public class DiscussionWebController extends
   @RedirectToInternal("channels/{createdChannel}/Main")
   public void createChannel(DiscussionWebRequestContext context) {
     var channel = webResult(() -> channels().create(context.getComponentInstanceId(),
-        context.getRequest().getParameter("name"), context.getRequest().getParameter("description")));
+        context.getRequest().getParameter("name"), context.getRequest().getParameter("description"), channelGrants(context)));
     context.addRedirectVariable("createdChannel", channel.getScopeKey());
   }
 
@@ -822,7 +823,21 @@ public class DiscussionWebController extends
     String archived = context.getRequest().getParameter("archived");
     if (!"true".equals(archived) && !"false".equals(archived)) { throw new WebApplicationException(400); }
     webAction(() -> channels().update(context.getComponentInstanceId(), context.getPathVariables().get("channel"),
-        context.getRequest().getParameter("name"), context.getRequest().getParameter("description"), Boolean.parseBoolean(archived)));
+        new org.silverpeas.components.discussion.service.DiscussionChannelService.ChannelSettings(
+            context.getRequest().getParameter("name"), context.getRequest().getParameter("description"),
+            Boolean.parseBoolean(archived), channelGrants(context))));
+  }
+
+  private java.util.Set<String> channelGrants(DiscussionWebRequestContext context) {
+    String mode = context.getRequest().getParameter("channelAccess");
+    if (mode == null || "inherited".equals(mode)) {
+      return null;
+    }
+    if (!"restricted".equals(mode)) {
+      throw new WebApplicationException(400);
+    }
+    String[] selected = context.getRequest().getParameterValues("writerGrants");
+    return selected == null ? java.util.Set.of() : new java.util.HashSet<>(java.util.Arrays.asList(selected));
   }
 
   @POST

@@ -55,7 +55,8 @@ class DiscussionSubscriptionNotificationTest {
 
   @Test
   void schedulingDoesNotSendBeforeCommit() {
-    var dispatcher = new DiscussionSubscriptionDispatcher(events, mock(org.silverpeas.components.discussion.repository.DiscussionReadStateRepository.class));
+    var dispatcher = new DiscussionSubscriptionDispatcher(events, mock(org.silverpeas.components.discussion.repository.DiscussionReadStateRepository.class),
+        mock(org.silverpeas.components.discussion.service.DiscussionNotificationSettings.class));
     var event = event(NotifAction.CREATE);
     try (var helper = mockStatic(UserNotificationHelper.class)) {
       dispatcher.schedule(event);

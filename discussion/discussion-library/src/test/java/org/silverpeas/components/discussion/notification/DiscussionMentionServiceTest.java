@@ -35,7 +35,8 @@ import org.silverpeas.components.discussion.service.DiscussionMentionService;
 import org.silverpeas.core.admin.service.OrganizationController;
 import org.silverpeas.core.admin.user.model.User;
 import org.silverpeas.core.notification.user.builder.helper.UserNotificationHelper;
-import org.silverpeas.core.security.authorization.ComponentAccessController;
+import org.silverpeas.components.discussion.model.Conversation;
+import org.silverpeas.components.discussion.repository.ConversationRepository;
 import org.silverpeas.core.test.unit.extention.JEETestContext;
 import org.silverpeas.kernel.test.annotations.*;
 import org.silverpeas.kernel.test.extension.EnableSilverTestEnv;
@@ -45,26 +46,24 @@ import static org.mockito.ArgumentMatchers.*;
 
 @EnableSilverTestEnv(context = JEETestContext.class)
 class DiscussionMentionServiceTest {
-  @TestManagedMock
-  private OrganizationController organization;
-  @TestManagedMock
-  private ComponentAccessController componentAccess;
-  @TestManagedMock
-  private DiscussionAccess access;
-  @TestManagedMock
-  private DiscussionMentionDispatcher notifications;
-  @TestedBean
-  private DiscussionMentionService service;
+  private final OrganizationController organization = mock(OrganizationController.class);
+  private final DiscussionAccess access = mock(DiscussionAccess.class);
+  private final DiscussionMentionDispatcher notifications = mock(DiscussionMentionDispatcher.class);
+  private final ConversationRepository conversations = mock(ConversationRepository.class);
+  private final DiscussionMentionService service =
+      new DiscussionMentionService(organization, access, conversations, notifications);
   private User sender;
 
   @BeforeEach
   void users() {
+    var channel = new Conversation("discussion1");
+    when(conversations.current("discussion1", false)).thenReturn(channel);
     sender = user("1", "Sender");
     User alice = user("2", "Alice");
     User forbidden = user("3", "Forbidden");
     when(organization.getAllUsers("discussion1")).thenReturn(new User[]{sender, alice, forbidden});
-    when(componentAccess.isUserAuthorized("1", "discussion1")).thenReturn(true);
-    when(componentAccess.isUserAuthorized("2", "discussion1")).thenReturn(true);
+    when(access.canAccess(channel, sender)).thenReturn(true);
+    when(access.canAccess(channel, alice)).thenReturn(true);
   }
 
   @Test
@@ -73,6 +72,17 @@ class DiscussionMentionServiceTest {
     assertEquals("Hello @[Alice](2) 😀", service.normalize("discussion1", "Hello @[spoofed](2) 😀"));
     assertThrows(IllegalArgumentException.class, () -> service.normalize("discussion1", "@[Forbidden](3)"));
     assertEquals("https://example.org 😀", service.normalize("discussion1", "https://example.org 😀"));
+  }
+
+  @Test
+  void restrictedChannelFiltersSuggestionsAndRejectsCopiedMentions() {
+    var channel = Conversation.channel("discussion1", "Projet", null);
+    channel.setWriterGrants(Set.of("u:1"));
+    when(conversations.current("discussion1", false)).thenReturn(channel);
+    when(access.canAccess(channel, sender)).thenReturn(true);
+
+    assertEquals(List.of("1"), service.candidates("discussion1").stream().map(c -> c.id()).toList());
+    assertThrows(IllegalArgumentException.class, () -> service.normalize("discussion1", "@[Alice](2)"));
   }
 
   @Test
@@ -93,8 +103,10 @@ class DiscussionMentionServiceTest {
   @Test
   void nativeNotificationIsBuiltOnlyInTheAfterCommitObserver() {
     var message = new DiscussionMessage("conversation", 1, "@[Alice](2)");
+    var authorization = mock(org.silverpeas.components.discussion.service.DiscussionNotificationSettings.class);
+    when(authorization.canReceiveMessage("discussion1", message.getId(), "2")).thenReturn(true);
     try (var helper = mockStatic(UserNotificationHelper.class)) {
-      new DiscussionMentionDispatcher(mock(Event.class), mock(org.silverpeas.components.discussion.repository.DiscussionReadStateRepository.class)).notifyAfterCommit(new DiscussionMentionEvent("discussion1", message, sender, Set.of("2")));
+      new DiscussionMentionDispatcher(mock(Event.class), mock(org.silverpeas.components.discussion.repository.DiscussionReadStateRepository.class), authorization).notifyAfterCommit(new DiscussionMentionEvent("discussion1", message, sender, Set.of("2")));
       var notification = ArgumentCaptor.forClass(DiscussionMentionNotification.class);
       helper.verify(() -> UserNotificationHelper.buildAndSend(notification.capture()));
       assertEquals(Set.of("2"), notification.getValue().getUserIdsToNotify());
@@ -107,7 +119,8 @@ class DiscussionMentionServiceTest {
   @Test
   void notificationsAreScheduledAsTransactionalEvents() {
     Event<DiscussionMentionEvent> events = mock(Event.class);
-    var dispatcher = new DiscussionMentionDispatcher(events, mock(org.silverpeas.components.discussion.repository.DiscussionReadStateRepository.class));
+    var dispatcher = new DiscussionMentionDispatcher(events, mock(org.silverpeas.components.discussion.repository.DiscussionReadStateRepository.class),
+        mock(org.silverpeas.components.discussion.service.DiscussionNotificationSettings.class));
     var event = new DiscussionMentionEvent("discussion1", new DiscussionMessage("c", 1, "Hello"), sender, Set.of("2"));
     dispatcher.schedule(event);
     verify(events).fire(event);

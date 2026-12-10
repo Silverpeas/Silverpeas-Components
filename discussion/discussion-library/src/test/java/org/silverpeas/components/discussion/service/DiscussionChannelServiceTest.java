@@ -26,10 +26,6 @@ package org.silverpeas.components.discussion.service;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.Arguments;
-import java.util.stream.Stream;
 import org.silverpeas.components.discussion.model.Conversation;
 import org.silverpeas.components.discussion.model.DiscussionReadState;
 import org.silverpeas.components.discussion.repository.ConversationRepository;
@@ -54,7 +50,14 @@ class DiscussionChannelServiceTest {
   @TestManagedMock
   private DiscussionChannelContext context;
   @TestManagedMock
-  private ConversationService conversationService;
+  private org.silverpeas.core.admin.service.OrganizationController organization;
+  @TestManagedMock
+  private org.silverpeas.components.discussion.notification.DiscussionChannelGrantDispatcher grantsDispatcher;
+
+  @org.junit.jupiter.api.BeforeEach
+  void stubAvailableWriters() {
+    when(organization.<User>getAllUsers("discussion1")).thenReturn(new User[0]);
+  }
   @org.silverpeas.core.persistence.datasource.PersistOperation
   @TestManagedMock
   private org.silverpeas.core.persistence.datasource.model.jpa.JpaPersistOperation persistOperation;
@@ -121,6 +124,26 @@ class DiscussionChannelServiceTest {
   }
 
   @Test
+  void inaccessibleChannelIsHiddenAndItsDirectLinksAreDenied() {
+    var channel = Conversation.channel("discussion1", "Projet privé", null);
+    channel.setWriterGrants(java.util.Set.of("u:42"));
+    when(conversations.channels("discussion1")).thenReturn(List.of(channel));
+    when(conversations.channel("discussion1", "scope", false)).thenReturn(channel);
+    when(conversations.forMessage("discussion1", "message")).thenReturn(channel);
+    when(access.require("discussion1", SilverpeasRole.WRITER)).thenReturn(SilverpeasRole.WRITER);
+    doThrow(SecurityException.class).when(access).require(channel);
+    var writer = mock(User.class);
+    when(writer.getId()).thenReturn("43");
+    try (var current = mockStatic(User.class)) {
+      current.when(User::getCurrentRequester).thenReturn(writer);
+      assertTrue(service.list("discussion1").isEmpty());
+      assertThrows(SecurityException.class, () -> service.select("discussion1", "scope"));
+      assertThrows(SecurityException.class, () -> service.selectMessage("discussion1", "message"));
+      verifyNoInteractions(context);
+    }
+  }
+
+  @Test
   void selectionIsBoundToTheInstanceAndCanonicalMessageChannel() {
     var channel = Conversation.channel("discussion1", "Projets", "");
     when(conversations.channel("discussion1", "scope", false)).thenReturn(channel);
@@ -167,52 +190,57 @@ class DiscussionChannelServiceTest {
       assertThrows(IllegalArgumentException.class, () -> service.notifications("discussion1", "invalid"));
     }
   }
-  @ParameterizedTest
-  @MethodSource("announcementNames")
-  void creatingAChannelAnnouncesItsLinkInGeneralAndRestoresTheSelectedChannel(String name, String markdownName) {
-    var user = mock(User.class, RETURNS_DEEP_STUBS);
-    when(user.getId()).thenReturn("manager");
-    when(user.getUserPreferences().getLanguage()).thenReturn("fr");
-    when(context.getScope()).thenReturn("projects");
-    try (var current = mockStatic(User.class);
-         var urls = mockStatic(org.silverpeas.core.util.URLUtil.class)) {
-      current.when(User::getCurrentRequester).thenReturn(user);
-      urls.when(org.silverpeas.core.util.URLUtil::getApplicationURL).thenReturn("/silverpeas");
-      var channel = service.create("discussion1", name, "Description");
-      var order = inOrder(conversations, context, conversationService);
-      order.verify(conversations).main("discussion1", true);
-      order.verify(conversations).channels("discussion1");
-      order.verify(conversations).save(channel);
-      order.verify(context).getScope();
-      order.verify(context).select("main");
-      order.verify(conversationService).publish("discussion1", "Un nouveau canal a été créé : "
-          + "[" + markdownName + "](/silverpeas/Rdiscussion/discussion1/channels/" + channel.getScopeKey() + "/Main)");
-      order.verify(context).select("projects");
+  @Test
+  void creatingAChannelNotifiesTheNewlyAuthorizedWriters() {
+    var manager = mock(User.class);
+    when(manager.getId()).thenReturn("1");
+    var writer = mock(User.class);
+    when(writer.getId()).thenReturn("2");
+    when(organization.<User>getAllUsers("discussion1")).thenReturn(new User[]{manager, writer});
+    when(access.role("discussion1", manager)).thenReturn(SilverpeasRole.ADMIN);
+    when(access.role("discussion1", writer)).thenReturn(SilverpeasRole.WRITER);
+    when(access.canAccess(any(Conversation.class), eq(writer))).thenReturn(true);
+    try (var current = mockStatic(User.class)) {
+      current.when(User::getCurrentRequester).thenReturn(manager);
+      var channel = service.create("discussion1", "Projet", "");
+      verify(grantsDispatcher).schedule(channel, manager, java.util.Set.of("2"));
+      verifyNoInteractions(context);
     }
-  }
-
-  private static Stream<Arguments> announcementNames() {
-    return Stream.of(
-        Arguments.of("Projet [IA]", "Projet \\[IA\\]"),
-        Arguments.of("Entraide & ressources", "Entraide & ressources"),
-        Arguments.of("L'équipe \"R&D\"", "L'équipe \"R&D\""),
-        Arguments.of("<img src=x onerror=alert(1)>", "<img src=x onerror=alert(1)>"),
-        Arguments.of("Littéral &amp;", "Littéral &amp;"));
   }
 
   @Test
-  void announcementFailurePropagatesAndRestoresThePreviousChannelForTransactionRollback() {
-    var user = mock(User.class, RETURNS_DEEP_STUBS);
-    when(user.getId()).thenReturn("manager");
-    when(user.getUserPreferences().getLanguage()).thenReturn("fr");
-    when(context.getScope()).thenReturn("projects");
-    doThrow(new IllegalStateException("Cannot publish")).when(conversationService).publish(eq("discussion1"), anyString());
+  void updatingChannelRightsNotifiesOnlyNewlyAuthorizedWriters() {
+    var channel = Conversation.channel("discussion1", "Projet", null);
+    channel.setWriterGrants(java.util.Set.of("u:2", "u:3"));
+    when(conversations.channel("discussion1", channel.getScopeKey(), true)).thenReturn(channel);
+    when(conversations.channels("discussion1")).thenReturn(List.of(channel));
+
+    var manager = mock(User.class);
+    var removed = mock(User.class);
+    var retained = mock(User.class);
+    var added = mock(User.class);
+    when(manager.getId()).thenReturn("1");
+    when(removed.getId()).thenReturn("2");
+    when(retained.getId()).thenReturn("3");
+    when(added.getId()).thenReturn("4");
+    when(organization.<User>getAllUsers("discussion1"))
+        .thenReturn(new User[]{manager, removed, retained, added});
+    when(access.role("discussion1", manager)).thenReturn(SilverpeasRole.ADMIN);
+    for (User writer : List.of(removed, retained, added)) {
+      String writerName = "Rédacteur " + writer.getId();
+      when(writer.getDisplayedName()).thenReturn(writerName);
+      when(access.role("discussion1", writer)).thenReturn(SilverpeasRole.WRITER);
+      when(access.canAccess(channel, writer)).thenAnswer(
+          call -> channel.getWriterGrants().contains("u:" + writer.getId()));
+    }
+
+    var grants = java.util.Set.of("u:3", "u:4");
     try (var current = mockStatic(User.class)) {
-      current.when(User::getCurrentRequester).thenReturn(user);
-      assertThrows(IllegalStateException.class, () -> service.create("discussion1", "Projet", ""));
-      verify(context).select("main");
-      verify(context).select("projects");
+      current.when(User::getCurrentRequester).thenReturn(manager);
+      service.update("discussion1", channel.getScopeKey(),
+          new DiscussionChannelService.ChannelSettings("Projet", null, false, grants));
+      assertEquals(grants, channel.getWriterGrants());
+      verify(grantsDispatcher).schedule(channel, manager, java.util.Set.of("4"));
     }
   }
-
 }

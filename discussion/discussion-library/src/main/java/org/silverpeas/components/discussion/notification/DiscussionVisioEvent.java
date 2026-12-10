@@ -29,7 +29,11 @@ import org.silverpeas.core.admin.user.model.User;
 
 /** Invitation captured in the same transaction as its discussion announcement. */
 public record DiscussionVisioEvent(String instanceId, Meeting meeting, User sender,
-    Set<String> recipients) {
+    Set<String> recipients, String channelScope) {
+  public DiscussionVisioEvent(String instanceId, Meeting meeting, User sender, Set<String> recipients) {
+    this(instanceId, meeting, sender, recipients, "main");
+  }
+
   public DiscussionVisioEvent {
     recipients = Set.copyOf(recipients);
   }

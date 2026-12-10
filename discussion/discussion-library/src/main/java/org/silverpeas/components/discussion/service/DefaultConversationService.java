@@ -175,10 +175,13 @@ public class DefaultConversationService implements ConversationService {
     if (conversation.isArchived()) {
       throw new IllegalArgumentException("This channel is archived");
     }
+    // Resolve mentions and the thread before changing the sequence: queries can flush the channel.
+    String normalizedBody = mentions.normalize(instanceId, body == null ? "" : body);
+    var root = rootId == null ? null : messageIn(conversation, rootId);
     var message = new DiscussionMessage(conversation.getId(), conversation.nextSequence(),
-        mentions.normalize(instanceId, body == null ? "" : body), !images.isEmpty() || !files.isEmpty());
-    if (rootId != null) {
-      message.attachToThread(messageIn(conversation, rootId));
+        normalizedBody, !images.isEmpty() || !files.isEmpty());
+    if (root != null) {
+      message.attachToThread(root);
     }
     message.setFilesAttached(!files.isEmpty());
     message.createdBy(User.getCurrentRequester());

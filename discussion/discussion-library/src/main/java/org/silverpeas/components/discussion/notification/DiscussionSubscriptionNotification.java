@@ -35,6 +35,16 @@ import org.silverpeas.core.subscription.util.SubscriptionSubscriberMapBySubscrib
 public class DiscussionSubscriptionNotification extends DiscussionMentionNotification
     implements UserSubscriptionNotificationBehavior {
   private final NotifAction action;
+  private java.util.function.Predicate<String> channelAccess;
+
+  void filterRecipients(java.util.function.Predicate<String> channelAccess) {
+    this.channelAccess = channelAccess;
+  }
+
+  @Override
+  protected boolean isUserCanBeNotified(String userId) {
+    return (channelAccess == null || channelAccess.test(userId)) && super.isUserCanBeNotified(userId);
+  }
   private final SubscriptionSubscriberMapBySubscriberType subscribers =
       new SubscriptionSubscriberMapBySubscriberType();
 
@@ -64,11 +74,14 @@ public class DiscussionSubscriptionNotification extends DiscussionMentionNotific
 
   @Override
   protected Collection<String> getUserIdsToNotify() {
+    if (channelAccess != null) {
+      return subscribers.getAllUserIds();
+    }
     return subscribers.get(SubscriberType.USER).getAllIds();
   }
 
   @Override
   protected Collection<String> getGroupIdsToNotify() {
-    return subscribers.get(SubscriberType.GROUP).getAllIds();
+    return channelAccess == null ? subscribers.get(SubscriberType.GROUP).getAllIds() : Set.of();
   }
 }

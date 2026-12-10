@@ -75,6 +75,8 @@ public class DiscussionSearchService {
           .map(entry -> entry.getObjectId()).distinct().toList();
       var selectedChannels = allChannels ? conversations.channels(instanceId)
           : List.of(conversations.current(instanceId, false));
+      selectedChannels = selectedChannels.stream().filter(channel -> !channel.isRestricted()
+          || access.canAccess(channel, User.getCurrentRequester())).toList();
       var existing = new HashMap<String, DiscussionMessage>();
       // Bound SQL IN clauses, including on Oracle, and discard stale/deleted index hits.
       for (int start = 0; start < ids.size(); start += 200) {

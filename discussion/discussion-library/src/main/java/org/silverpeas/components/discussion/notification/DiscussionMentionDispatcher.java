@@ -37,15 +37,20 @@ public class DiscussionMentionDispatcher {
   @Inject
   private org.silverpeas.components.discussion.repository.DiscussionReadStateRepository preferences;
   @Inject
+  private org.silverpeas.components.discussion.service.DiscussionNotificationSettings authorization;
+  @Inject
   private Event<DiscussionMentionEvent> events;
 
   public DiscussionMentionDispatcher() {
     // CDI constructor.
   }
 
-  DiscussionMentionDispatcher(Event<DiscussionMentionEvent> events, org.silverpeas.components.discussion.repository.DiscussionReadStateRepository preferences) {
+  DiscussionMentionDispatcher(Event<DiscussionMentionEvent> events,
+      org.silverpeas.components.discussion.repository.DiscussionReadStateRepository preferences,
+      org.silverpeas.components.discussion.service.DiscussionNotificationSettings authorization) {
     this.events = events;
     this.preferences = preferences;
+    this.authorization = authorization;
   }
 
   public void schedule(DiscussionMentionEvent event) {
@@ -55,7 +60,13 @@ public class DiscussionMentionDispatcher {
   @Transactional(Transactional.TxType.REQUIRES_NEW)
   public void notifyAfterCommit(
       @Observes(during = TransactionPhase.AFTER_SUCCESS) DiscussionMentionEvent event) {
-    var notification = new DiscussionMentionNotification(event.instanceId(), event.message(), event.sender(), event.recipients());
+    var recipients = event.recipients().stream()
+        .filter(id -> authorization.canReceiveMessage(event.instanceId(), event.message().getId(), id))
+        .collect(java.util.stream.Collectors.toSet());
+    if (recipients.isEmpty()) {
+      return;
+    }
+    var notification = new DiscussionMentionNotification(event.instanceId(), event.message(), event.sender(), recipients);
     notification.excludeUsers(preferences.excludedFromNotifications(event.message().getConversationId(), true));
     UserNotificationHelper.buildAndSend(notification);
   }

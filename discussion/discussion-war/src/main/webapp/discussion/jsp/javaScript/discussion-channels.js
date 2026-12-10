@@ -82,6 +82,13 @@
         const page = new DOMParser().parseFromString(response.responseText, 'text/html');
         const updated = page.querySelector('.discussion-channel-groups');
         if (!updated) { throw new Error('Invalid channel response'); }
+        const general = updated.querySelector('[data-channel-scope="main"] a');
+        if (scope !== 'main' && general
+            && ![...updated.querySelectorAll('[data-channel-scope]')]
+                .some(row => row.dataset.channelScope === scope)) {
+          window.location.replace(general.getAttribute('href'));
+          return;
+        }
         const focusedScope = list.contains(document.activeElement)
             ? document.activeElement.closest('[data-channel-scope]')?.dataset.channelScope : null;
         const archivesOpen = list.querySelector('#discussion-channel-archives')?.open === true;
@@ -115,6 +122,48 @@
     if (dialog) {
       const form = dialog.querySelector('form');
       const archive = form.elements.archive;
+      const accessMode = form.elements.channelAccess;
+      const grants = form.querySelector('#discussion-channel-grants');
+      let picker;
+      let pickerReady = false;
+      let creating = false;
+      const updateGrantSelect = () => {
+        grants.hidden = accessMode.value !== 'restricted';
+        if (!grants.hidden && !picker) {
+          picker = new UserGroupSelect({
+            rootContainerId: 'discussion-channel-picker',
+            componentIdFilter: discussion.dataset.instanceId,
+            currentUserId: discussion.dataset.userId,
+            roleFilter: ['writer'],
+            multiple: true,
+            selectionType: 'USER_GROUP',
+            userInputName: 'channelWriterUsers',
+            groupInputName: 'channelWriterGroups'
+          });
+          picker.ready(() => { pickerReady = true; resetPicker(); });
+        }
+        form.querySelector('[type="submit"]').disabled = !grants.hidden && !pickerReady;
+      };
+      const resetPicker = () => {
+        if (pickerReady) {
+          const saved = creating ? [] : Array.from(grants.querySelector('template').content.children,
+              entry => entry.dataset.grant);
+          const ids = prefix => saved.filter(id => id.startsWith(prefix)).map(id => id.slice(2));
+          form.elements.channelWriterUsers.value = ids('u:').join(',');
+          form.elements.channelWriterGroups.value = ids('g:').join(',');
+          jQuery(form.elements.channelWriterUsers).trigger('change');
+          form.querySelector('[type="submit"]').disabled = false;
+        }
+      };
+      grants?.closest('fieldset').addEventListener('change', event => {
+        if (event.target.name === 'channelAccess') { updateGrantSelect(); }
+      });
+      form.addEventListener('formdata', event => {
+        if (pickerReady && accessMode.value === 'restricted') {
+          picker.getSelectedUserIds().forEach(id => event.formData.append('writerGrants', 'u:' + id));
+          picker.getSelectedGroupIds().forEach(id => event.formData.append('writerGrants', 'g:' + id));
+        }
+      });
       const openDialog = create => {
         form.action = create ? form.dataset.create : form.dataset.update;
         form.elements.name.value = create ? '' : form.elements.name.dataset.current || document.getElementById('discussion-channel-title').textContent;
@@ -123,6 +172,14 @@
         archive.disabled = create || archive.dataset.main === 'true';
         archive.checked = !create && archive.dataset.current === 'true';
         form.elements.archived.value = String(archive.checked);
+        if (accessMode) {
+          creating = create;
+          const rights = grants.closest('fieldset');
+          rights.hidden = rights.disabled = !create && archive.dataset.main === 'true';
+          accessMode.value = !create && grants.dataset.restricted === 'true' ? 'restricted' : 'inherited';
+          resetPicker();
+          updateGrantSelect();
+        }
         dialog.showModal();
       };
       document.getElementById('discussion-channel-create').addEventListener('click', () => openDialog(true));

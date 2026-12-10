@@ -30,7 +30,8 @@ import org.silverpeas.core.util.JSONCodec;
 
 public class DiscussionTypingServerEvent extends AuthorizedDiscussionEvent implements IgnoreStoring {
   public DiscussionTypingServerEvent(DiscussionTyping typing, ComponentAccessController access,
-      org.silverpeas.core.security.session.SessionManagement sessions) {
+      org.silverpeas.core.security.session.SessionManagement sessions,
+      org.silverpeas.components.discussion.service.DiscussionNotificationSettings preferences) {
     super(typing.instanceId(), access);
     getId();
     withData((session, receiver) -> JSONCodec.encodeObject(json -> json.put("instanceId", typing.instanceId())
@@ -38,7 +39,11 @@ public class DiscussionTypingServerEvent extends AuthorizedDiscussionEvent imple
         .put("ttl", Math.max(0, typing.expiresAt() - System.currentTimeMillis()))));
     this.userId = typing.userId();
     this.sessions = sessions;
+    this.typing = typing;
+    this.preferences = preferences;
   }
+  private final DiscussionTyping typing;
+  private final org.silverpeas.components.discussion.service.DiscussionNotificationSettings preferences;
   private final String userId;
   private final org.silverpeas.core.security.session.SessionManagement sessions;
   @Override
@@ -46,6 +51,8 @@ public class DiscussionTypingServerEvent extends AuthorizedDiscussionEvent imple
   @Override
   public boolean isConcerned(String sessionId, User receiver) {
     return receiver != null && !userId.equals(receiver.getId()) && super.isConcerned(sessionId, receiver)
+        && ("main".equals(typing.channelScope())
+            || preferences.canReceiveTyping(typing.instanceId(), typing.channelScope(), receiver))
         && sessions.getDistinctConnectedUsersList(receiver).stream()
             .anyMatch(session -> userId.equals(session.getUser().getId()));
   }

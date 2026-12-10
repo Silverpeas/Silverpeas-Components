@@ -1,4 +1,4 @@
-<!
+$!
 Copyright (C) 2000 - 2026 Silverpeas
 
 This program is free software: you can redistribute it and/or modify
@@ -20,5 +20,5 @@ GNU Affero General Public License for more details.
 
 You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
-!>
+!$
 <p>$author$ lädt Sie zu einer Videokonferenz ein : <strong>$meetingTitle$</strong></p>

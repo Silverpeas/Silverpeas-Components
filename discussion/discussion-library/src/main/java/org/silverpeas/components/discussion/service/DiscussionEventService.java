@@ -146,7 +146,9 @@ public class DiscussionEventService {
 
   private List<User> invitees(String instanceId) {
     String organizer = User.getCurrentRequester().getId();
+    var channel = conversations.current(instanceId, false);
     return Arrays.stream(organization.<User>getAllUsers(instanceId))
+        .filter(user -> !channel.isRestricted() || access.canAccess(channel, user))
         .filter(user -> !user.isAnonymous() && !user.isAccessGuest() && !user.isRemovedState() && !user.isDeletedState())
         .filter(user -> !organizer.equals(user.getId()) && componentAccess.isUserAuthorized(user.getId(), instanceId))
         .collect(Collectors.toMap(User::getId, Function.identity(), (first, second) -> first)).values().stream().toList();

@@ -40,6 +40,8 @@ public class DiscussionVisioDispatcher {
   @Inject private Event<DiscussionVisioEvent> events;
   @Inject private OrganizationController organization;
   @Inject private ComponentAccessController access;
+  @Inject private org.silverpeas.components.discussion.repository.ConversationRepository conversations;
+  @Inject private org.silverpeas.components.discussion.service.DiscussionAccess channelAccess;
 
   public DiscussionVisioDispatcher() {
     // CDI constructor.
@@ -60,7 +62,9 @@ public class DiscussionVisioDispatcher {
       var user = organization.getUserDetail(id);
       return user != null && !user.isAnonymous() && !user.isAccessGuest()
           && !user.isRemovedState() && !user.isDeletedState() && !user.isDeactivatedState()
-          && access.isUserAuthorized(id, event.instanceId());
+          && access.isUserAuthorized(id, event.instanceId())
+          && ("main".equals(event.channelScope()) || channelAccess.canAccess(
+              conversations.channel(event.instanceId(), event.channelScope(), false), user));
     }).collect(Collectors.toSet());
     if (!recipients.isEmpty()) {
       UserNotificationHelper.buildAndSend(new DiscussionVisioNotification(

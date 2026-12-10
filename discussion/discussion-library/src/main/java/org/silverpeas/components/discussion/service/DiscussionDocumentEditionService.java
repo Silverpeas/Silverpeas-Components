@@ -34,14 +34,11 @@ import java.util.Date;
 import org.silverpeas.components.discussion.notification.DiscussionChangeDispatcher;
 import org.silverpeas.components.discussion.repository.ConversationRepository;
 import org.silverpeas.components.discussion.repository.DiscussionMessageRepository;
-import org.silverpeas.core.admin.user.model.SilverpeasRole;
 import org.silverpeas.core.admin.user.model.User;
 import org.silverpeas.core.annotation.Service;
 import org.silverpeas.core.contribution.attachment.AttachmentService;
 import org.silverpeas.core.contribution.attachment.model.SimpleDocument;
 import org.silverpeas.core.contribution.attachment.model.SimpleDocumentPK;
-import org.silverpeas.core.security.authorization.AccessControlContext;
-import org.silverpeas.core.security.authorization.ComponentAccessController;
 import org.silverpeas.core.wbe.WbeHostManager;
 
 /** Direct WBE access to message attachments: no WebDAV checkout or persistent reservation. */
@@ -50,7 +47,7 @@ import org.silverpeas.core.wbe.WbeHostManager;
 public class DiscussionDocumentEditionService {
   @Inject private AttachmentService attachments;
   @Inject private WbeHostManager editor;
-  @Inject private ComponentAccessController access;
+  @Inject private DiscussionAccess access;
   @Inject private DiscussionMessageRepository messages;
   @Inject private ConversationRepository conversations;
   @Inject private DiscussionUploadSettings limits;
@@ -88,11 +85,11 @@ public class DiscussionDocumentEditionService {
   }
 
   public boolean canAccess(SimpleDocument document, User user) {
-    if (user == null || user.isAnonymous() || user.isAccessGuest() || user.isRemovedState()
-        || user.isDeletedState() || user.isDeactivatedState()
-        || !access.isUserAuthorized(user.getId(), document.getInstanceId())) { return false; }
-    var role = SilverpeasRole.getHighestFrom(access.getUserRoles(user.getId(), document.getInstanceId(), AccessControlContext.init()));
-    return role != null && role.isGreaterThanOrEquals(SilverpeasRole.WRITER);
+    try {
+      return access.canAccess(conversations.forMessage(document.getInstanceId(), document.getForeignId()), user);
+    } catch (IllegalArgumentException e) {
+      return false;
+    }
   }
 
   public boolean canModify(SimpleDocument document, User user) {

@@ -95,7 +95,7 @@ public class DiscussionVisioService {
     if (rootId == null || rootId.isBlank()) { discussion.publish(instanceId, body); }
     else { discussion.reply(instanceId, rootId, body, List.of(), List.of()); }
     invitations.schedule(new DiscussionVisioEvent(instanceId, meeting,
-        User.getCurrentRequester(), recipients(instanceId)));
+        User.getCurrentRequester(), recipients(instanceId), conversations.current(instanceId, false).getScopeKey()));
     return meeting;
   }
 
@@ -106,7 +106,9 @@ public class DiscussionVisioService {
 
   private Set<String> recipients(String instanceId) {
     String sender = User.getCurrentRequester().getId();
+    var channel = conversations.current(instanceId, false);
     return Arrays.stream(organization.<User>getAllUsers(instanceId))
+        .filter(user -> !channel.isRestricted() || access.canAccess(channel, user))
         .filter(user -> !user.isAnonymous() && !user.isAccessGuest() && !user.isRemovedState()
             && !user.isDeletedState() && !user.isDeactivatedState())
         .map(User::getId).filter(id -> !sender.equals(id))

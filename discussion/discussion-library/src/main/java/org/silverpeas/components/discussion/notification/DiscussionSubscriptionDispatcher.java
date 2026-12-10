@@ -37,15 +37,20 @@ public class DiscussionSubscriptionDispatcher {
   @Inject
   private org.silverpeas.components.discussion.repository.DiscussionReadStateRepository preferences;
   @Inject
+  private org.silverpeas.components.discussion.service.DiscussionNotificationSettings authorization;
+  @Inject
   private Event<DiscussionSubscriptionEvent> events;
 
   public DiscussionSubscriptionDispatcher() {
     // CDI constructor.
   }
 
-  DiscussionSubscriptionDispatcher(Event<DiscussionSubscriptionEvent> events, org.silverpeas.components.discussion.repository.DiscussionReadStateRepository preferences) {
+  DiscussionSubscriptionDispatcher(Event<DiscussionSubscriptionEvent> events,
+      org.silverpeas.components.discussion.repository.DiscussionReadStateRepository preferences,
+      org.silverpeas.components.discussion.service.DiscussionNotificationSettings authorization) {
     this.events = events;
     this.preferences = preferences;
+    this.authorization = authorization;
   }
 
   public void schedule(DiscussionSubscriptionEvent event) {
@@ -56,6 +61,7 @@ public class DiscussionSubscriptionDispatcher {
   public void afterCommit(
       @Observes(during = TransactionPhase.AFTER_SUCCESS) DiscussionSubscriptionEvent event) {
     var notification = new DiscussionSubscriptionNotification(event);
+    notification.filterRecipients(id -> authorization.canReceiveMessage(event.instanceId(), event.message().getId(), id));
     notification.excludeUsers(preferences.excludedFromNotifications(event.message().getConversationId(), false));
     UserNotificationHelper.buildAndSend(notification);
   }

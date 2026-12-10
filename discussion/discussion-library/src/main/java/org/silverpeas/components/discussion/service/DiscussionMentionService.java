@@ -39,21 +39,29 @@ import org.silverpeas.core.admin.service.OrganizationController;
 import org.silverpeas.core.admin.user.model.SilverpeasRole;
 import org.silverpeas.core.admin.user.model.User;
 import org.silverpeas.core.annotation.Service;
-import org.silverpeas.core.security.authorization.ComponentAccessController;
+import org.silverpeas.components.discussion.repository.ConversationRepository;
 
 /** Canonical mention identities, scoped suggestions and native notifications. */
 @Service
 public class DiscussionMentionService {
   private static final Pattern MENTION = Pattern.compile("@\\[([^]\\r\\n]{1,300})]\\(([0-9]{1,40})\\)");
-  @Inject
-  private OrganizationController organization;
-  @Inject
-  private ComponentAccessController componentAccess;
-  @Inject
-  private DiscussionAccess access;
+  private final OrganizationController organization;
+  private final DiscussionAccess access;
+  private final ConversationRepository conversations;
+  private final DiscussionMentionDispatcher notifications;
+
+  protected DiscussionMentionService() {
+    this(null, null, null, null);
+  }
 
   @Inject
-  private DiscussionMentionDispatcher notifications;
+  public DiscussionMentionService(OrganizationController organization, DiscussionAccess access,
+      ConversationRepository conversations, DiscussionMentionDispatcher notifications) {
+    this.organization = organization;
+    this.access = access;
+    this.conversations = conversations;
+    this.notifications = notifications;
+  }
 
   public List<MentionCandidate> candidates(String instanceId) {
     access.require(instanceId, SilverpeasRole.WRITER);
@@ -111,9 +119,8 @@ public class DiscussionMentionService {
 
   private Map<String, User> allowedUsers(String instanceId) {
     User[] users = organization.getAllUsers(instanceId);
-    return Arrays.stream(users).filter(user -> !user.isRemovedState() && !user.isDeletedState()
-        && !user.isAnonymous() && !user.isAccessGuest()
-        && componentAccess.isUserAuthorized(user.getId(), instanceId))
+    var channel = conversations.current(instanceId, false);
+    return Arrays.stream(users).filter(user -> access.canAccess(channel, user))
         .collect(Collectors.toMap(User::getId, user -> user, (first, second) -> first));
   }
 }

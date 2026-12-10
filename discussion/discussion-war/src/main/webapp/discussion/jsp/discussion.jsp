@@ -53,6 +53,7 @@
   <title><c:out value="${instanceInfo.title}"/></title>
   <script src="<c:url value='/discussion/jsp/javaScript/discussion-initial-display.js'/>"></script>
   <view:looknfeel/>
+  <c:if test="${canManageChannels}"><view:includePlugin name="listOfUsersAndGroups"/></c:if>
   <view:includePlugin name="preview"/>
   <view:includePlugin name="userZoom"/>
   <script src="<c:url value='/discussion/jsp/javaScript/discussion-user-zoom.js'/>" defer></script>
@@ -172,6 +173,16 @@
             <label><fmt:message key="discussion.channelName"/><input name="name" required maxlength="80" data-current="<c:out value='${currentChannel.channelName}'/>"/></label>
             <label><fmt:message key="discussion.channelDescription"/><textarea name="description" maxlength="255" data-current="<c:out value='${currentChannel.channelDescription}'/>"></textarea></label>
             <label class="discussion-channel-archive-choice"><input name="archive" type="checkbox" data-current="${currentChannel.archived}" data-main="${currentChannel.main}"/><fmt:message key="discussion.archiveChannel"/></label>
+            <fieldset class="discussion-channel-rights">
+              <legend><fmt:message key="discussion.channelWriterAccess"/></legend>
+              <label><input type="radio" name="channelAccess" value="inherited" checked/><fmt:message key="discussion.channelAccessInherited"/></label>
+              <label><input type="radio" name="channelAccess" value="restricted"/><fmt:message key="discussion.channelAccessRestricted"/></label>
+              <div id="discussion-channel-grants" hidden data-restricted="${currentChannel.restricted}">
+                <span><fmt:message key="discussion.channelWriterGrants"/></span>
+                <div id="discussion-channel-picker"></div>
+                <template><c:forEach items="${currentChannel.writerGrants}" var="grant"><i data-grant="<c:out value='${grant}'/>"></i></c:forEach></template>
+              </div>
+            </fieldset>
             <input name="archived" type="hidden" value="false"/>
             <div><button type="button" class="discussion-channel-cancel"><fmt:message key="GML.cancel"/></button><button type="submit"><fmt:message key="GML.validate"/></button></div>
           </form>

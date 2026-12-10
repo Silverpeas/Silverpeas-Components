@@ -41,7 +41,9 @@ import org.silverpeas.kernel.test.annotations.TestManagedMock;
 import org.silverpeas.kernel.test.annotations.TestedBean;
 import org.silverpeas.kernel.test.extension.EnableSilverTestEnv;
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.when;
+import org.silverpeas.core.admin.service.Administration;
+import org.silverpeas.core.admin.user.model.ProfileInst;
+import static org.mockito.Mockito.*;
 
 /** Executes the shipped migration and actual repository JPQL against H2/Hibernate. */
 @EnableSilverTestEnv(context = JEETestContext.class)
@@ -88,12 +90,63 @@ class DiscussionPersistenceTest {
     assertTrue(reads.find("c3", "user").isEmpty());
   }
 
+  @Test
+  void creatingAnEmptySpecificProfilePreservesTheExistingChannelKey() throws Exception {
+    var channel = Conversation.channel("discussion1", "Projet", null);
+    channel.setWriterGrants(java.util.Set.of());
+    var admin = mock(Administration.class);
+    try (var services = mockStatic(Administration.class);
+         var sequence = mockStatic(org.silverpeas.core.persistence.jdbc.DBUtil.class)) {
+      services.when(Administration::get).thenReturn(admin);
+      sequence.when(() -> org.silverpeas.core.persistence.jdbc.DBUtil.getNextId("discussionChannelProfile"))
+          .thenReturn(12);
+      conversations.saveProfile(channel);
+      var captured = org.mockito.ArgumentCaptor.forClass(ProfileInst.class);
+      verify(admin).addProfileInst(captured.capture());
+      var profile = captured.getValue();
+      assertEquals("writer", profile.getName());
+      assertEquals(channel.getScopeKey(), profile.getLabel());
+      assertEquals("12", profile.getObjectId().getId());
+      assertEquals("C", profile.getObjectId().getType().getCode());
+      assertTrue(profile.isEmpty());
+    }
+  }
+
+  @Test
+  void nativeWriterProfileIsScopedToTheChannelAndCanBeRemoved() throws Exception {
+    var channel = Conversation.channel("discussion1", "Projet", null);
+    var profile = new ProfileInst();
+    profile.setId("17");
+    profile.setName("writer");
+    profile.setLabel(channel.getScopeKey());
+    profile.addUser("2");
+    profile.addGroup("3");
+    session.createNativeMutationQuery("""
+        insert into ST_UserRole (id, objectId, instanceId, objectType, roleName, name)
+        values (17, 12, 1, 'C', 'writer', :scope)
+        """).setParameter("scope", channel.getScopeKey()).executeUpdate();
+    var admin = mock(Administration.class);
+    when(admin.getProfilesByObject(any(), eq("discussion1"))).thenReturn(List.of(profile));
+    try (var services = mockStatic(Administration.class)) {
+      services.when(Administration::get).thenReturn(admin);
+      channel.setWriterGrants(java.util.Set.of("g:4"));
+      conversations.saveProfile(channel);
+      verify(admin).updateProfileInst(profile);
+      assertEquals(List.of("4"), profile.getAllGroups());
+      assertTrue(profile.getAllUsers().isEmpty());
+      channel.setWriterGrants(null);
+      conversations.saveProfile(channel);
+      verify(admin).deleteProfileInst("17", null);
+    }
+  }
+
   @BeforeEach
   void database() throws Exception {
     try (var connection = DriverManager.getConnection(URL, "sa", "");
          var statement = connection.createStatement()) {
       statement.execute("DROP ALL OBJECTS");
       // SQLScript in silversetup splits on every semicolon, including those in comments.
+      statement.execute("create table ST_UserRole (id integer primary key, objectId integer, instanceId integer, objectType varchar(50), roleName varchar(100), name varchar(100))");
       for (String sql : installerStatements("h2")) {
         statement.addBatch(sql);
       }

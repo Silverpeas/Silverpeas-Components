@@ -49,6 +49,21 @@ public class Conversation extends SilverpeasJpaEntity<Conversation, UuidIdentifi
   private String channelDescription;
   @Column(nullable = false)
   private boolean archived;
+  @jakarta.persistence.Transient
+  private java.util.Set<String> writerGrants;
+
+  public boolean isRestricted() { return writerGrants != null; }
+
+  public java.util.Set<String> getWriterGrants() {
+    return writerGrants == null ? java.util.Set.of() : writerGrants;
+  }
+
+  public void setWriterGrants(java.util.Set<String> grants) {
+    if (grants != null && isMain()) {
+      throw new IllegalArgumentException("General inherits instance rights");
+    }
+    writerGrants = grants == null ? null : java.util.Set.copyOf(grants);
+  }
 
   protected Conversation() {
     // JPA constructor.

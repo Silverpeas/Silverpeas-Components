@@ -46,6 +46,8 @@ public class DiscussionTypingService {
   @Inject
   private DiscussionAccess access;
   @Inject
+  private DiscussionNotificationSettings preferences;
+  @Inject
   private UserProvider users;
   @Inject
   private ComponentAccessController receivers;
@@ -97,6 +99,6 @@ public class DiscussionTypingService {
             && entry.getKey().threadRootId().equals(threadRootId) && entry.getKey().channelScope().equals(scope))
         .mapToLong(entry -> entry.getValue().expiry()).max().orElse(0);
     notifier.notify(new DiscussionTypingServerEvent(new DiscussionTyping(instanceId, user.getId(),
-        user.getDisplayedName(), expiry, threadRootId, scope), receivers, sessions));
+        user.getDisplayedName(), expiry, threadRootId, scope), receivers, sessions, preferences));
   }
 }

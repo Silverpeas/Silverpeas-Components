@@ -57,6 +57,8 @@ public class DiscussionNotificationSettings {
   private DefaultServerEventNotifier notifier;
   @Inject
   private ComponentAccessController receivers;
+  @Inject
+  private org.silverpeas.core.admin.service.OrganizationController organization;
 
   public DesktopPreference current(String instanceId) {
     access.require(instanceId, SilverpeasRole.WRITER);
@@ -88,10 +90,23 @@ public class DiscussionNotificationSettings {
   @Transactional(Transactional.TxType.REQUIRES_NEW)
   public boolean channelMutedForMessage(String instanceId, String messageId, String userId) {
     var channel = conversations.forMessage(instanceId, messageId);
+    if (channel.isRestricted() && !access.canAccess(channel, organization.getUserDetail(userId))) {
+      return true;
+    }
     var message = messages.getById(messageId);
     String mode = states.find(channel.getId(), userId).map(DiscussionReadState::getNotificationMode).orElse("ALL");
     return "NONE".equals(mode) || "MENTIONS".equals(mode)
         && !DiscussionMentionService.mentionsUser(message.getBody(), userId);
+  }
+
+  @Transactional(Transactional.TxType.REQUIRES_NEW)
+  public boolean canReceiveTyping(String instanceId, String scope, User receiver) {
+    return "main".equals(scope) || access.canAccess(conversations.channel(instanceId, scope, false), receiver);
+  }
+
+  public boolean canReceiveMessage(String instanceId, String messageId, String userId) {
+    var channel = conversations.forMessage(instanceId, messageId);
+    return access.canAccess(channel, organization.getUserDetail(userId));
   }
 
   /** Internal receiver lookup: the server event has already checked this user's instance access. */
