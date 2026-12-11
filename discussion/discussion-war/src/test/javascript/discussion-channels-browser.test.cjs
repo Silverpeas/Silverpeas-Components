@@ -31,14 +31,20 @@ const contentTypes = {'.js':'application/javascript', '.svg':'image/svg+xml', '.
 const row = (scope, name, count, archived=false) => `<li data-channel-scope="${scope}" data-unread="${count}" data-archived="${archived}"><a class="discussion-channel-link" href="/channels/${scope}/Main"># ${name}</a></li>`;
 const rows = (count = 3, archived=true) => `<div class="discussion-channel-groups"><ul class="discussion-channel-list">${row('main','Général',0)}${row('projects','Projets',count)}${archived?'':row('old','Ancien projet',0)}</ul>${archived?`<details id="discussion-channel-archives" class="discussion-channel-archives"><summary>Archives <span>1</span></summary><ul class="discussion-channel-list">${row('old','Ancien projet',9,true)}</ul></details>`:''}</div>`;
 const fixture = scope => `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/assets/css/discussion.css"><style>body{margin:0;font:16px Arial}</style><script>
+window.jQuery = element => ({popup(type, options) {
+  window.channelPopup = {type, options};
+  element.style.display = 'block';
+}});
 window.handlers=new Map();window.DiscussionContext={embedded:false,eventId:name=>name};
 window.spServerEventSource={isEnabled:()=>true,addEventListener:(name,fn,id)=>handlers.set(id,{name,fn}),removeEventListener:()=>{}};
 window.calls=[];window.sp={ajaxRequest:url=>({send:async()=>{calls.push(url);return {responseText:window.newRows||${JSON.stringify(rows())}};}})};
 </script><script src="/assets/javaScript/discussion-view-state.js" defer></script><script src="/assets/javaScript/discussion-channels.js" defer></script><script src="/assets/javaScript/discussion-layout.js" defer></script></head><body>
+<a href="#discussion-channel-create">Créer un canal</a><a href="#discussion-channel-import">Importer un canal</a>
+<div id="discussion-import-dialog" data-title="Importer un canal" style="display:none"><form><input type="file" name="archive" required></form></div>
 <main id="discussion" data-instance-id="discussion1" data-user-id="2" data-channel-scope="${scope}" data-channels="/channels">
-<header class="discussion-header"><button id="discussion-channels-toggle" aria-expanded="false" aria-controls="discussion-channels" title="Afficher les canaux" aria-label="Afficher les canaux"><svg class="discussion-icon" aria-hidden="true"><use href="/assets/icons/discussion-icons.svg#panel-expand"/></svg><span id="discussion-channels-unread" hidden></span></button><div class="discussion-heading"><h1>Discussion</h1><p id="discussion-channel-title">${scope}</p><details id="discussion-channel-actions"><summary>⋮</summary><button id="discussion-manage-channel">Gérer ce canal</button>${scope === "main" ? "" : `<form method="post" action="/channels/${scope}/archive"><input type="hidden" name="archived" value="${scope !== "old"}"><button>Archiver ou réactiver</button></form>`}</details></div></header>
-<nav id="discussion-channels" class="discussion-channels" hidden><button id="discussion-channels-close" aria-label="Replier la liste des canaux"><svg><use href="/assets/icons/discussion-icons.svg#panel-collapse"/></svg></button><div id="discussion-channel-list">${rows()}</div><button id="discussion-channel-create" aria-label="Créer un canal" title="Créer un canal"><svg class="discussion-icon" aria-hidden="true"><use href="/assets/icons/discussion-icons.svg#plus"/></svg></button><p id="discussion-channels-error" hidden>Erreur</p></nav>
-<dialog id="discussion-channel-dialog"><form data-create="/channels/create" data-update="/channels/${scope}/settings"><input name="name" data-current="${scope}" required maxlength="80"><textarea name="description" data-current="Description"></textarea><button type="button" class="discussion-channel-cancel">Annuler</button></form></dialog>
+<header class="discussion-header"><button id="discussion-channels-toggle" aria-expanded="false" aria-controls="discussion-channels" title="Afficher les canaux" aria-label="Afficher les canaux"><svg class="discussion-icon" aria-hidden="true"><use href="/assets/icons/discussion-icons.svg#panel-expand"/></svg><span id="discussion-channels-unread" hidden></span></button><div class="discussion-heading"><h1>Discussion</h1><p id="discussion-channel-title">${scope}</p><details id="discussion-channel-actions"><summary>⋮</summary><form id="discussion-copy-channel-link" method="post" action="/channels/${scope}/clipboard"><button>Copier le permalien</button></form><button id="discussion-manage-channel">Gérer ce canal</button>${scope === "main" ? "" : `<form method="post" action="/channels/${scope}/archive"><input type="hidden" name="archived" value="${scope !== "old"}"><button>Archiver ou réactiver</button></form>`}</details></div></header>
+<nav id="discussion-channels" class="discussion-channels" hidden><button id="discussion-channels-close" aria-label="Replier la liste des canaux"><svg><use href="/assets/icons/discussion-icons.svg#panel-collapse"/></svg></button><div id="discussion-channel-list">${rows()}</div><p id="discussion-channels-error" hidden>Erreur</p></nav>
+<div id="discussion-channel-dialog" style="display:none" data-create-title="Créer un canal" data-manage-title="Gérer ce canal"><form data-create="/channels/create" data-update="/channels/${scope}/settings"><input name="name" data-current="${scope}" required maxlength="80"><textarea name="description" data-current="Description"></textarea></form></div>
 <div class="discussion-workspace"><div class="discussion-stream"><div class="discussion-scroll"><section id="discussion-history"><article>Un message de ${scope}</article></section></div><form class="discussion-composer"><textarea id="discussion-body" name="body"></textarea><input type="file" name="images" multiple hidden><input type="file" name="files" multiple hidden></form></div><aside class="discussion-sidebar">Participants</aside></div></main></body></html>`;
 async function setup(width=1280) {
   const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--no-sandbox']});
@@ -108,11 +114,28 @@ test('native change events refresh channel unread counters and management preser
     await app.waitForFunction(()=>document.getElementById('discussion-channels-unread').textContent==='8');
     await app.locator('#discussion-channel-actions summary').click();
     await app.locator('#discussion-manage-channel').click();
-    assert.equal(await app.locator('#discussion-channel-actions form').count(),0);
-    await app.locator('.discussion-channel-cancel').click();
-    await app.locator('#discussion-channel-create').click();
+    assert.equal(await app.locator('#discussion-channel-actions form:not(#discussion-copy-channel-link)').count(),0);
+    assert.equal(await app.evaluate(()=>window.channelPopup.options.title),'Gérer ce canal');
+    await app.locator('a[href="#discussion-channel-import"]').click();
+    assert.equal(await app.evaluate(()=>window.channelPopup.type),'validation');
+    assert.equal(await app.evaluate(()=>window.channelPopup.options.callback()),false);
+    await app.locator('#discussion-import-dialog input').setInputFiles({
+      name:'canal.zip', mimeType:'application/zip', buffer:Buffer.from('test')
+    });
+    assert.equal(await app.evaluate(()=>{
+      let submitted = false;
+      document.querySelector('#discussion-import-dialog form').onsubmit = event => {
+        event.preventDefault();
+        submitted = true;
+      };
+      return window.channelPopup.options.callback() && submitted;
+    }),true);
+    await app.locator('a[href="#discussion-channel-create"]').click();
     assert.equal(await app.locator('#discussion-channel-dialog form').getAttribute('action'),'/channels/create');
     assert.equal(await app.locator('input[name=name]').inputValue(),'');
+    assert.equal(await app.evaluate(()=>window.channelPopup.type),'validation');
+    assert.equal(await app.evaluate(()=>window.channelPopup.options.title),'Créer un canal');
+    assert.equal(await app.evaluate(()=>window.channelPopup.options.callback()),false);
   } finally {await browser.close();}
 });
 
@@ -125,7 +148,7 @@ test('archives start collapsed, do not inflate active unread counts and retain t
     assert.equal(await app.locator('#discussion-channels-unread').textContent(),'3');
     assert.equal((await app.locator('#discussion-channels-toggle').textContent()).trim(),'3');
     assert.equal(await app.locator('#discussion-channels-toggle').getAttribute('aria-label'),'Afficher les canaux');
-    assert.equal(await app.locator('#discussion-channel-create').textContent(),'');
+    assert.equal(await app.locator('[aria-current="page"] + #discussion-channel-actions').count(),1);
     await app.locator('#discussion-channel-archives > summary').click();
     await app.evaluate(html=>{window.newRows=html;for(const h of handlers.values()){if(h.name==='DISCUSSION_CHANGED')h.fn({data:JSON.stringify({instanceId:'discussion1'})});}},rows(6));
     await app.waitForFunction(()=>document.getElementById('discussion-channels-unread').textContent==='6');
@@ -133,7 +156,7 @@ test('archives start collapsed, do not inflate active unread counts and retain t
     assert.equal(await app.locator('a[href="/channels/old/Main"]').isVisible(),true);
     await app.locator('#discussion-channel-actions summary').click();
     await app.locator('#discussion-manage-channel').click();
-    assert.equal(await app.locator('#discussion-channel-dialog').evaluate(n=>n.open),true);
+    assert.equal(await app.locator('#discussion-channel-dialog').isVisible(),true);
   } finally { await browser.close(); }
 });
 
@@ -144,9 +167,9 @@ test('an archived channel can be selected and reactivated from its channel menu'
     await frame().locator('a[href="/channels/old/Main"]').click();
     await page.waitForFunction(()=>document.getElementById('app').contentWindow.location.pathname.includes('/old/'));
     const app=frame();
-    assert.equal(await app.locator('#discussion-channel-archives').evaluate(n=>n.open),false);
+    assert.equal(await app.locator('#discussion-channel-archives').evaluate(n=>n.open),true);
     await app.locator('#discussion-channel-actions summary').click();
-    const restore = app.locator('#discussion-channel-actions form');
+    const restore = app.locator('#discussion-channel-actions form:not(#discussion-copy-channel-link)');
     assert.equal(await restore.getAttribute('action'), '/channels/old/archive');
     assert.equal(await restore.locator('[name=archived]').inputValue(), 'false');
     await app.evaluate(html=>{window.newRows=html;for(const h of handlers.values()){if(h.name==='DISCUSSION_CHANGED')h.fn({data:JSON.stringify({instanceId:'discussion1'})});}},rows(5,false));
@@ -184,4 +207,27 @@ test('channel drawer preference survives reloads and channel changes with matchi
     assert.equal(await app.locator('#discussion-channels-toggle').isVisible(), false);
     assert.equal(await app.locator('#discussion-channels-toggle').getAttribute('aria-expanded'), 'true');
   } finally {await browser.close();}
+});
+
+test('copying the permalink also submits the Silverpeas clipboard form once', async () => {
+  const {browser,frame} = await setup();
+  try {
+    const app = frame();
+    await app.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', {value: {
+        writeText: async text => { window.copiedLink = text; }
+      }});
+      window.basketSubmissions = 0;
+      document.addEventListener('submit', event => {
+        if (event.target.id === 'discussion-copy-channel-link' && !event.defaultPrevented) {
+          event.preventDefault();
+          window.basketSubmissions++;
+        }
+      });
+    });
+    await app.locator('#discussion-channel-actions summary').click();
+    await app.locator('#discussion-copy-channel-link button').click();
+    assert.equal(await app.evaluate(()=>window.copiedLink),'http://discussion.test/channels/main/Main');
+    await app.waitForFunction(()=>window.basketSubmissions === 1);
+  } finally { await browser.close(); }
 });

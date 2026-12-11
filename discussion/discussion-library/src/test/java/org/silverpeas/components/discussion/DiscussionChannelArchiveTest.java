@@ -55,6 +55,33 @@ class DiscussionChannelArchiveTest {
   @Mock private AttachmentService attachments;
   @InjectMocks private DiscussionChannelArchive archive;
 
+  @Mock private org.silverpeas.components.discussion.service.DiscussionChannelService channels;
+  @Mock private org.silverpeas.components.discussion.service.DiscussionUploadSettings settings;
+  @InjectMocks private DiscussionChannelImport importer;
+
+  @Test
+  void importsExportedArchiveWithRestrictedAccessUnderANewName() throws Exception {
+    var original = mock(Conversation.class);
+    when(conversations.channel("discussion1", "scope", true)).thenReturn(original);
+    when(original.getChannelName()).thenReturn("Source");
+    when(original.getId()).thenReturn("c1");
+    when(original.isArchived()).thenReturn(true);
+    when(original.isRestricted()).thenReturn(true);
+    var grants = java.util.Set.of("g:42");
+    when(original.getWriterGrants()).thenReturn(grants);
+    var bytes = new ByteArrayOutputStream();
+    archive.export("discussion1", "scope", "General", bytes);
+    var upload = mock(org.silverpeas.core.util.file.FileItem.class);
+    when(upload.getSize()).thenReturn((long) bytes.size());
+    doAnswer(call -> {
+      java.nio.file.Files.write(call.<java.io.File>getArgument(0).toPath(), bytes.toByteArray());
+      return null;
+    }).when(upload).saveTo(any());
+    var copy = mock(Conversation.class);
+    when(channels.create("discussion1", "Copy", null, grants, true)).thenReturn(copy);
+    assertSame(copy, importer.restore("discussion1", upload, "Copy"));
+  }
+
   @Test
   void activeAndGeneralChannelsCannotBeDeleted() {
     var channel = mock(Conversation.class);

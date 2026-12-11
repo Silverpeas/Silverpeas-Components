@@ -420,18 +420,12 @@ html.discussion-embedded #discussion .discussion-composer { padding: var(--discu
 
 #discussion .discussion-search { flex-wrap: wrap; }
 #discussion .discussion-search-channel { display: block; color: var(--color-text-label, #666); }
-#discussion-channel-dialog {
-  width: min(34rem, 94vw);
-  max-height: 90vh;
-  overflow: auto;
-  box-sizing: border-box;
-  border: 1px solid var(--color-trait-separateur, #ddd);
-  border-radius: 2px;
-  padding: clamp(0.75rem, 3vw, 1.5rem);
+#discussion-channel-dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  width: min(38rem, 80vw);
 }
-#discussion-channel-dialog::backdrop { background: rgb(0 0 0 / 25%); }
-#discussion-channel-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-#discussion-channel-dialog h2 { margin: 0; }
 #discussion-channel-dialog form > label > input:not([type="checkbox"]), #discussion-channel-dialog textarea {
   display: block;
   box-sizing: border-box;
@@ -465,7 +459,6 @@ html.discussion-embedded #discussion .discussion-composer { padding: var(--discu
   min-width: 1.5rem;
   min-height: 2rem;
 }
-#discussion-channel-dialog form > div { display: flex; justify-content: flex-end; gap: 0.5rem; }
 #discussion-channel-notifications { margin-bottom: 1rem; }
 #discussion-channel-notifications label { display: block; margin-bottom: 0.5rem; }
 #discussion-channel-notifications select { max-width: 100%; }
@@ -668,15 +661,15 @@ html.discussion-embedded #discussion.discussion-channels-open .discussion-worksp
 #discussion-visio-dialog footer { align-items: stretch; }
 #discussion-visio-dialog footer > button { box-sizing: border-box; margin: 0; }
 
-/* Keep the open menu above the fixed channel drawer, including on narrow screens. */
-#discussion .discussion-header:has(#discussion-channel-actions[open]) { position: relative; z-index: 71; }
-#discussion.discussion-document-scroll .discussion-header:has(#discussion-channel-actions[open]) { position: sticky; }
-#discussion-channel-actions { flex: none; display: inline-block; position: relative; vertical-align: middle; }
+#discussion .discussion-channel-list > li:has([aria-current="page"]) {
+  position: relative; background: var(--bgColor-card, white);
+}
+#discussion-channel-actions { flex: none; display: inline-block; vertical-align: middle; }
 #discussion-channel-actions summary { display: inline-flex; cursor: pointer; }
 #discussion-channel-actions summary::-webkit-details-marker { display: none; }
 #discussion .discussion-channel-action-list {
-  position: absolute; z-index: 25; inset-block-start: 100%; inset-inline-start: 0;
-  width: max-content; max-width: min(19rem, 85vw); padding: .25rem;
+  position: absolute; z-index: 25; inset-block-start: 100%; inset-inline: 0;
+  box-sizing: border-box; padding: .25rem;
   background: var(--bgColor-card, white); border: 1px solid #ddd;
   border-radius: .25rem; box-shadow: 0 .25rem .75rem rgb(0 0 0 / 15%);
 }
@@ -684,10 +677,37 @@ html.discussion-embedded #discussion.discussion-channels-open .discussion-worksp
   display: flex; align-items: center; gap: .5rem; width: 100%; padding: .6rem;
   text-align: start; color: inherit; background: transparent; border: 0; cursor: pointer;
 }
+#discussion .discussion-channel-action-list .discussion-icon { width: 18px; height: 18px; flex: 0 0 18px; }
 #discussion .discussion-channel-action-list button:is(:hover, :focus-visible) { background: #eee; }
 #discussion .discussion-channel-action-list > button { border-top: 1px solid #ddd; }
-@media (max-width: 760px) {
-  #discussion .discussion-header { position: relative; }
-  #discussion #discussion-channel-actions { position: static; }
-  #discussion .discussion-channel-action-list { inset-inline-start: .5rem; }
+.discussion-channel-import form, .discussion-channel-import label {
+  display: grid;
+  gap: .4rem;
+  min-width: 0;
 }
+.discussion-channel-import form { gap: .75rem; padding: .75rem 0; }
+.discussion-channel-import input { box-sizing: border-box; width: 100%; }
+
+#discussion .discussion-channel-grip {
+  flex: none;
+  padding: .25rem;
+  background: transparent;
+  border: 0;
+  color: #666;
+  font-size: 1rem;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  #discussion .discussion-channel-list > li:not(:hover) > .discussion-channel-grip:not(:focus-visible) {
+    inline-size: 0;
+    min-inline-size: 0;
+    padding-inline: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+}
+#discussion .discussion-channel-grip:active { cursor: grabbing; }
+#discussion .discussion-channel-list .drop-above { box-shadow: inset 0 2px currentColor; }
+#discussion .discussion-channel-list .drop-below { box-shadow: inset 0 -2px currentColor; }

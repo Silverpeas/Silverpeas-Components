@@ -131,7 +131,8 @@ public class DiscussionChannelArchive {
           zip.putNextEntry(new ZipEntry(path));
           attachments.getBinaryContent(zip, document.getPk(), document.getLanguage());
           zip.closeEntry();
-          files.add(Map.of("name", filename, "path", path, "id", document.getId()));
+          files.add(Map.of("name", filename, "path", path, "id", document.getId(),
+              "contentType", Objects.toString(document.getContentType(), "application/octet-stream")));
           html.append("<p><a href='").append(path).append("'>").append(Encode.forHtml(filename))
               .append("</a></p>");
         }

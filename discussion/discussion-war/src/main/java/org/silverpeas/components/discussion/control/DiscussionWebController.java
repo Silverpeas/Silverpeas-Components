@@ -826,6 +826,22 @@ public class DiscussionWebController extends
 
   @POST
   @LowestRoleAccess(value = SilverpeasRole.ADMIN, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
+  @Path("channels/import")
+  public Navigation importChannel(DiscussionWebRequestContext context) {
+    return new Navigation(channelActionDestination(context, () -> {
+      var request = context.getRequest();
+      var archive = request.getFileItems().stream()
+          .filter(item -> !item.isFormField() && "archive".equals(item.getFieldName()))
+          .findFirst().orElseThrow(() -> new IllegalArgumentException("Missing channel archive"));
+      var importer = ServiceProvider.getService(org.silverpeas.components.discussion.DiscussionChannelImport.class);
+      var channel = importer.restore(context.getComponentInstanceId(), archive, request.getParameter("name"));
+      return URLUtil.getFullApplicationURL(request) + context.getInstanceUriBase()
+          + "channels/" + channel.getScopeKey() + "/Main";
+    }));
+  }
+
+  @POST
+  @LowestRoleAccess(value = SilverpeasRole.ADMIN, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("channels/create")
   @RedirectTo("{channelDestination}")
   public void createChannel(DiscussionWebRequestContext context) {

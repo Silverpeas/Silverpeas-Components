@@ -46,6 +46,43 @@
     toggle.addEventListener('click', () => { setOpen(true, true); close.focus(); });
     close.addEventListener('click', () => { setOpen(false, true); toggle.focus(); });
     const actions = document.getElementById('discussion-channel-actions');
+    const copyForm = document.getElementById('discussion-copy-channel-link');
+    let copying = false;
+    let submittingCopy = false;
+    copyForm?.addEventListener('submit', async event => {
+      if (submittingCopy) { return; }
+      event.preventDefault();
+      if (copying) { return; }
+      copying = true;
+      const link = new URL('Main', copyForm.action).href;
+      try {
+        await navigator.clipboard.writeText(link);
+      } catch {
+        // Silverpeas also runs in contexts without the asynchronous clipboard API.
+        const input = document.createElement('textarea');
+        input.value = link;
+        document.body.append(input);
+        input.select();
+        try {
+          if (!document.execCommand('copy')) {
+            window.prompt(copyForm.querySelector('button').textContent.trim(), link);
+          }
+        } finally {
+          input.remove();
+        }
+      } finally {
+        // A form cannot submit again while its initial submit event is dispatching.
+        setTimeout(() => {
+          copying = false;
+          submittingCopy = true;
+          try {
+            copyForm.requestSubmit();
+          } finally {
+            submittingCopy = false;
+          }
+        }, 0);
+      }
+    });
     const deleteButton = document.getElementById('discussion-delete-channel');
     deleteButton?.addEventListener('click', () => {
       actions.open = false;
@@ -120,12 +157,85 @@
     media.addEventListener('change', () => setOpen(!nav.hidden));
     setOpen(window.DiscussionViewState?.channelsOpen(true) ?? true);
     if (media.matches && !nav.hidden) { close.focus(); }
+    const grip = '.discussion-channel-grip';
+    const orderKey = 'discussion.channelOrder:' + JSON.stringify([
+      discussion.dataset.userId, discussion.dataset.instanceId
+    ]);
+    const movableRows = () => Array.from(list.querySelectorAll(grip), button => button.parentElement);
+    const saveOrder = () => {
+      try {
+        localStorage.setItem(orderKey, JSON.stringify(movableRows().map(row => row.dataset.channelScope)));
+      } catch { /* Storage can be disabled. */ }
+    };
+    const restoreOrder = () => {
+      let saved;
+      try { saved = JSON.parse(localStorage.getItem(orderKey)); } catch { return; }
+      if (!Array.isArray(saved)) { return; }
+      const rows = movableRows();
+      const rank = new Map(saved.map((id, index) => [id, index]));
+      const position = row => rank.get(row.dataset.channelScope) ?? Infinity;
+      rows.sort((a, b) => position(a) - position(b));
+      rows.forEach(row => row.parentElement.append(row));
+      if (rows.some(row => !rank.has(row.dataset.channelScope))) { saveOrder(); }
+    };
+    list.addEventListener('keydown', event => {
+      if (!event.target.matches(grip) || !['ArrowUp', 'ArrowDown'].includes(event.key)) { return; }
+      event.preventDefault();
+      const row = event.target.parentElement;
+      const up = event.key === 'ArrowUp';
+      const target = up ? row.previousElementSibling : row.nextElementSibling;
+      if (!target?.querySelector(grip)) { return; }
+      if (up) { target.before(row); } else { target.after(row); }
+      event.target.focus();
+      saveOrder();
+    });
+    let drag;
+    const clearDrag = () => {
+      drag?.target?.classList.remove('drop-above', 'drop-below');
+      drag = null;
+    };
+    list.addEventListener('pointerdown', event => {
+      if (!event.target.matches(grip) || event.button !== 0 || !event.isPrimary) { return; }
+      event.preventDefault();
+      drag = {scope: event.target.parentElement.dataset.channelScope, id: event.pointerId};
+      list.setPointerCapture(event.pointerId);
+    });
+    const locateDrop = event => {
+      drag.target?.classList.remove('drop-above', 'drop-below');
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('[data-channel-scope]');
+      drag.target = null;
+      const rows = movableRows();
+      const from = rows.findIndex(row => row.dataset.channelScope === drag.scope);
+      const to = rows.indexOf(target);
+      if (from < 0 || to < 0 || from === to) { return; }
+      drag.row = rows[from];
+      drag.above = to < from;
+      drag.target = target;
+      target.classList.add(drag.above ? 'drop-above' : 'drop-below');
+    };
+    list.addEventListener('pointermove', event => {
+      if (drag?.id === event.pointerId) { locateDrop(event); }
+    });
+    list.addEventListener('pointerup', event => {
+      if (drag?.id !== event.pointerId) { return; }
+      locateDrop(event);
+      if (drag.target) {
+        if (drag.above) { drag.target.before(drag.row); } else { drag.target.after(drag.row); }
+        saveOrder();
+      }
+      clearDrag();
+    });
+    list.addEventListener('lostpointercapture', clearDrag);
     const markCurrent = () => {
+      restoreOrder();
       let unread = 0;
       list.querySelectorAll('[data-channel-scope]').forEach(row => {
         const current = row.dataset.channelScope === scope;
         const link = row.querySelector('a');
-        if (current) { link.setAttribute('aria-current', 'page'); }
+        if (current) {
+          link.setAttribute('aria-current', 'page');
+          if (actions) { row.append(actions); }
+        }
         row.classList.toggle('discussion-channel-unread', Number(row.dataset.unread) > 0);
         if (!current && row.dataset.archived !== 'true') { unread += Number(row.dataset.unread) || 0; }
       });
@@ -134,6 +244,8 @@
       count.textContent = unread > 99 ? '99+' : String(unread);
     };
     markCurrent();
+    const selectedArchives = actions?.closest('#discussion-channel-archives');
+    if (selectedArchives) { selectedArchives.open = true; }
     let refreshTimer;
     let source;
     let alive = true;
@@ -151,6 +263,7 @@
           window.location.replace(general.getAttribute('href'));
           return;
         }
+        const focusedAction = actions?.contains(document.activeElement) ? document.activeElement : null;
         const focusedScope = list.contains(document.activeElement)
             ? document.activeElement.closest('[data-channel-scope]')?.dataset.channelScope : null;
         const archivesOpen = list.querySelector('#discussion-channel-archives')?.open === true;
@@ -159,7 +272,9 @@
         if (archives) { archives.open = archivesOpen; }
         error.hidden = true;
         markCurrent();
-        if (focusedScope) {
+        if (focusedAction) {
+          focusedAction.focus();
+        } else if (focusedScope) {
           [...list.querySelectorAll('[data-channel-scope]')]
               .find(row => row.dataset.channelScope === focusedScope)?.querySelector('a').focus();
         }
@@ -203,7 +318,6 @@
           });
           picker.ready(() => { pickerReady = true; resetPicker(); });
         }
-        form.querySelector('[type="submit"]').disabled = !grants.hidden && !pickerReady;
       };
       const resetPicker = () => {
         if (pickerReady) {
@@ -213,7 +327,6 @@
           form.elements.channelWriterUsers.value = ids('u:').join(',');
           form.elements.channelWriterGroups.value = ids('g:').join(',');
           jQuery(form.elements.channelWriterUsers).trigger('change');
-          form.querySelector('[type="submit"]').disabled = false;
         }
       };
       grants?.closest('fieldset').addEventListener('change', event => {
@@ -224,6 +337,10 @@
           picker.getSelectedUserIds().forEach(id => event.formData.append('writerGrants', 'u:' + id));
           picker.getSelectedGroupIds().forEach(id => event.formData.append('writerGrants', 'g:' + id));
         }
+      });
+      const awaitingPicker = () => accessMode?.value === 'restricted' && !pickerReady;
+      form.addEventListener('submit', event => {
+        if (awaitingPicker()) { event.preventDefault(); }
       });
       const openDialog = create => {
         form.action = create ? form.dataset.create : form.dataset.update;
@@ -237,15 +354,42 @@
           resetPicker();
           updateGrantSelect();
         }
-        dialog.showModal();
+        window.jQuery(dialog).popup('validation', {
+          title: create ? dialog.dataset.createTitle : dialog.dataset.manageTitle,
+          width: 'auto',
+          callback: () => {
+            if (awaitingPicker() || !form.reportValidity()) { return false; }
+            form.requestSubmit();
+            return true;
+          }
+        });
       };
-      document.getElementById('discussion-channel-create').addEventListener('click', () => openDialog(true));
+      const importDialog = document.getElementById('discussion-import-dialog');
+      document.addEventListener('click', event => {
+        const link = event.target.closest('a[href="#discussion-channel-create"], a[href="#discussion-channel-import"]');
+        if (!link) { return; }
+        event.preventDefault();
+        if (link.hash === '#discussion-channel-create') {
+          openDialog(true);
+        } else {
+          const importForm = importDialog.querySelector('form');
+          importForm.reset();
+          window.jQuery(importDialog).popup('validation', {
+            title: importDialog.dataset.title,
+            buttonTextYes: importDialog.dataset.title,
+            callback: () => {
+              if (!importForm.reportValidity()) { return false; }
+              importForm.requestSubmit();
+              return true;
+            }
+          });
+        }
+      });
       document.getElementById('discussion-manage-channel')?.addEventListener('click', () => {
         actions.open = false;
         actions.querySelector('summary').focus();
         openDialog(false);
       });
-      form.querySelector('.discussion-channel-cancel').addEventListener('click', () => dialog.close());
     }
     const preference = document.getElementById('discussion-channel-notification-mode');
     if (preference) { preference.value = preference.dataset.current || 'ALL'; }

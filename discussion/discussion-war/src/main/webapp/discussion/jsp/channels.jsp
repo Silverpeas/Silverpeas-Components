@@ -34,6 +34,9 @@
     <c:forEach items="${channels}" var="item">
       <c:if test="${not item.conversation.archived}">
         <li data-channel-scope="${item.conversation.scopeKey}" data-unread="${item.unread}" data-mentions="${item.mentions}" data-archived="${item.conversation.archived}">
+          <c:if test="${item.conversation.scopeKey ne 'main'}">
+            <button type="button" class="discussion-channel-grip" title="<fmt:message key='discussion.moveChannel'/>" aria-label="<fmt:message key='discussion.moveChannel'/> — <c:out value='${item.conversation.channelName}'/>">⠿</button>
+          </c:if>
           <a href="${channelsBase}channels/${item.conversation.scopeKey}/Main" class="discussion-channel-link" title="<c:out value='${item.conversation.channelDescription}'/>"><span class="discussion-channel-name"># <c:choose><c:when test="${empty item.conversation.channelName}"><fmt:message key="discussion.general"/></c:when><c:otherwise><c:out value="${item.conversation.channelName}"/></c:otherwise></c:choose></span><c:if test="${item.mentions gt 0}"><span class="discussion-channel-mentions">@ <c:out value="${item.mentions}"/></span></c:if><c:if test="${item.unread gt 0}"><span class="discussion-channel-count" aria-label="${item.unread} <fmt:message key='discussion.unread'/>">●</span></c:if></a>
         </li>
       </c:if>

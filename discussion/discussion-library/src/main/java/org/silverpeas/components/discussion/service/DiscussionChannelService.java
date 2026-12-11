@@ -165,16 +165,24 @@ public class DiscussionChannelService {
   }
 
   public Conversation create(String instanceId, String name, String description, Set<String> grants) {
+    return create(instanceId, name, description, grants, false);
+  }
+
+  public Conversation create(String instanceId, String name, String description, Set<String> grants,
+      boolean archived) {
     access.require(instanceId, SilverpeasRole.ADMIN);
     // Serialize channel management through the permanent general channel.
     conversations.main(instanceId, true);
     var channel = Conversation.channel(instanceId, name, description);
     requireUniqueName(conversations.channels(instanceId), channel);
+    channel.setArchived(archived);
     applyGrants(channel, grants);
     var actor = User.getCurrentRequester();
     channel.createdBy(actor);
     conversations.save(channel);
-    grantsDispatcher.schedule(channel, actor, allowedWriters(channel));
+    if (!archived) {
+      grantsDispatcher.schedule(channel, actor, allowedWriters(channel));
+    }
     changes.changed(instanceId);
     return channel;
   }

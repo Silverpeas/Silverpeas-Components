@@ -589,7 +589,7 @@ class DiscussionWebControllerTest {
             org.silverpeas.core.web.mvc.webcomponent.annotation.LowestRoleAccess.class);
         assertNotNull(restriction, method.getName());
         assertEquals(java.util.Set.of("createChannel", "updateChannel", "archiveChannel",
-            "exportChannel", "deleteChannel").contains(method.getName())
+            "exportChannel", "importChannel", "deleteChannel").contains(method.getName())
             ? SilverpeasRole.ADMIN : SilverpeasRole.WRITER, restriction.value(), method.getName());
       }
     }

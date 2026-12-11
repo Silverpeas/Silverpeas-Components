@@ -52,15 +52,7 @@ public final class DiscussionFileUpload {
     if (file.getSize() <= 0 || file.getSize() > maxBytes) {
       throw new IllegalArgumentException("Invalid attachment size");
     }
-    String original = file.getFileName();
-    if (original == null) {
-      throw new IllegalArgumentException("Missing attachment name");
-    }
-    String name = Normalizer.normalize(original.replace('\\', '/'), Normalizer.Form.NFC);
-    name = name.substring(name.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}<>:\"|?*]", "_").strip();
-    if (name.isBlank() || name.equals(".") || name.equals("..") || name.length() > 180) {
-      throw new IllegalArgumentException("Invalid attachment name");
-    }
+    String name = safeName(file.getFileName());
     try (var input = file.getInputStream()) {
       byte[] bytes = input.readNBytes(maxBytes + 1);
       if (bytes.length == 0 || bytes.length > maxBytes) {
@@ -70,6 +62,22 @@ public final class DiscussionFileUpload {
     } catch (IOException error) {
       throw new IllegalArgumentException("Cannot read attachment", error);
     }
+  }
+
+  public static DiscussionFileUpload restored(byte[] content, String filename) {
+    return new DiscussionFileUpload(content, safeName(filename));
+  }
+
+  private static String safeName(String original) {
+    if (original == null) {
+      throw new IllegalArgumentException("Missing attachment name");
+    }
+    String name = Normalizer.normalize(original.replace('\\', '/'), Normalizer.Form.NFC);
+    name = name.substring(name.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}<>:\"|?*]", "_").strip();
+    if (name.isBlank() || name.equals(".") || name.equals("..") || name.length() > 180) {
+      throw new IllegalArgumentException("Invalid attachment name");
+    }
+    return name;
   }
 
   public InputStream openStream() { return new ByteArrayInputStream(content); }
