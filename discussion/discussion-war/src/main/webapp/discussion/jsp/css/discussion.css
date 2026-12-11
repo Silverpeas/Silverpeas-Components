@@ -420,10 +420,52 @@ html.discussion-embedded #discussion .discussion-composer { padding: var(--discu
 
 #discussion .discussion-search { flex-wrap: wrap; }
 #discussion .discussion-search-channel { display: block; color: var(--color-text-label, #666); }
-#discussion-channel-dialog { width: min(28rem, 90vw); box-sizing: border-box; border: 1px solid var(--color-trait-separateur, #ddd); border-radius: 2px; padding: 1.25rem; }
+#discussion-channel-dialog {
+  width: min(34rem, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  box-sizing: border-box;
+  border: 1px solid var(--color-trait-separateur, #ddd);
+  border-radius: 2px;
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+}
 #discussion-channel-dialog::backdrop { background: rgb(0 0 0 / 25%); }
-#discussion-channel-dialog label { display: block; margin: 0.75rem 0; }
-#discussion-channel-dialog form > label > input:not([type="checkbox"]), #discussion-channel-dialog textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 0.3rem; }
+#discussion-channel-dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+#discussion-channel-dialog h2 { margin: 0; }
+#discussion-channel-dialog form > label > input:not([type="checkbox"]), #discussion-channel-dialog textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+#discussion-channel-dialog .discussion-channel-archive-choice:not([hidden]),
+#discussion-channel-dialog fieldset > label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+#discussion-channel-dialog input:is([type="checkbox"], [type="radio"]) { margin: 0; }
+#discussion-channel-dialog fieldset { min-width: 0; margin: 0; padding: 0.75rem; }
+#discussion-channel-dialog fieldset > label + label { margin-top: 0.5rem; }
+#discussion-channel-grants { margin-top: 1rem; }
+#discussion-channel-picker { margin-top: 0.35rem; }
+#discussion-channel-picker .search-input-container {
+  float: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+#discussion-channel-picker .selectize-control { width: 100%; min-width: 0; margin: 0; }
+#discussion-channel-picker :is(.user-panel-button, .remove-button) {
+  position: static;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-width: 1.5rem;
+  min-height: 2rem;
+}
 #discussion-channel-dialog form > div { display: flex; justify-content: flex-end; gap: 0.5rem; }
 #discussion-channel-notifications { margin-bottom: 1rem; }
 #discussion-channel-notifications label { display: block; margin-bottom: 0.5rem; }
