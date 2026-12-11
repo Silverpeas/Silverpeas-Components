@@ -438,7 +438,6 @@ html.discussion-embedded #discussion .discussion-composer { padding: var(--discu
   width: 100%;
   margin-top: 0.35rem;
 }
-#discussion-channel-dialog .discussion-channel-archive-choice:not([hidden]),
 #discussion-channel-dialog fieldset > label {
   display: flex;
   align-items: center;
@@ -669,6 +668,9 @@ html.discussion-embedded #discussion.discussion-channels-open .discussion-worksp
 #discussion-visio-dialog footer { align-items: stretch; }
 #discussion-visio-dialog footer > button { box-sizing: border-box; margin: 0; }
 
+/* Keep the open menu above the fixed channel drawer, including on narrow screens. */
+#discussion .discussion-header:has(#discussion-channel-actions[open]) { position: relative; z-index: 71; }
+#discussion.discussion-document-scroll .discussion-header:has(#discussion-channel-actions[open]) { position: sticky; }
 #discussion-channel-actions { flex: none; display: inline-block; position: relative; vertical-align: middle; }
 #discussion-channel-actions summary { display: inline-flex; cursor: pointer; }
 #discussion-channel-actions summary::-webkit-details-marker { display: none; }

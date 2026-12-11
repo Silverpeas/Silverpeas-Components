@@ -75,7 +75,7 @@ class DiscussionChannelServiceTest {
     when(user.getId()).thenReturn("manager");
     try (var current = mockStatic(User.class)) {
       current.when(User::getCurrentRequester).thenReturn(user);
-      service.update("discussion1", scope, "Projet", "Description", false);
+      service.setArchived("discussion1", scope, false);
       assertFalse(channel.isArchived());
       assertEquals(scope, channel.getScopeKey());
       verify(conversations).save(channel);

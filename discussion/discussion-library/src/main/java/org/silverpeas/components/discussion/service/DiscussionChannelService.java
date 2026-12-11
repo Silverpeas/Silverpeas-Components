@@ -183,7 +183,18 @@ public class DiscussionChannelService {
     update(instanceId, scope, new ChannelSettings(name, description, archived, null), false);
   }
 
-  public record ChannelSettings(String name, String description, boolean archived, Set<String> grants) { }
+  public void setArchived(String instanceId, String scope, boolean archived) {
+    access.require(instanceId, SilverpeasRole.ADMIN);
+    var channel = conversations.channel(instanceId, scope, true);
+    if (channel.isArchived() != archived) {
+      channel.updatedBy(User.getCurrentRequester());
+      channel.setArchived(archived);
+      conversations.save(channel);
+      changes.changed(instanceId);
+    }
+  }
+
+  public record ChannelSettings(String name, String description, Boolean archived, Set<String> grants) { }
 
   public void update(String instanceId, String scope, ChannelSettings settings) {
     update(instanceId, scope, settings, true);
@@ -197,14 +208,16 @@ public class DiscussionChannelService {
     // Read before changing a managed entity: the query can trigger a JPA auto-flush.
     var existingChannels = conversations.channels(instanceId);
     var previous = updateGrants ? allowedWriters(channel) : Set.<String>of();
+    var actor = User.getCurrentRequester();
+    channel.updatedBy(actor);
     channel.rename(settings.name(), settings.description());
     requireUniqueName(existingChannels, channel);
-    channel.setArchived(settings.archived());
+    if (settings.archived() != null) {
+      channel.setArchived(settings.archived());
+    }
     if (updateGrants) {
       applyGrants(channel, settings.grants());
     }
-    var actor = User.getCurrentRequester();
-    channel.updatedBy(actor);
     conversations.save(channel);
     if (updateGrants && !channel.isArchived()) {
       var added = allowedWriters(channel);

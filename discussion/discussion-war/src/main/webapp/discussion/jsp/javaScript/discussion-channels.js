@@ -125,7 +125,6 @@
     const dialog = document.getElementById('discussion-channel-dialog');
     if (dialog) {
       const form = dialog.querySelector('form');
-      const archive = form.elements.archive;
       const accessMode = form.elements.channelAccess;
       const grants = form.querySelector('#discussion-channel-grants');
       let picker;
@@ -172,14 +171,10 @@
         form.action = create ? form.dataset.create : form.dataset.update;
         form.elements.name.value = create ? '' : form.elements.name.dataset.current || document.getElementById('discussion-channel-title').textContent;
         form.elements.description.value = create ? '' : form.elements.description.dataset.current;
-        archive.closest('label').hidden = create;
-        archive.disabled = create || archive.dataset.main === 'true';
-        archive.checked = !create && archive.dataset.current === 'true';
-        form.elements.archived.value = String(archive.checked);
         if (accessMode) {
           creating = create;
           const rights = grants.closest('fieldset');
-          rights.hidden = rights.disabled = !create && archive.dataset.main === 'true';
+          rights.hidden = rights.disabled = !create && rights.dataset.main === 'true';
           accessMode.value = !create && grants.dataset.restricted === 'true' ? 'restricted' : 'inherited';
           resetPicker();
           updateGrantSelect();
@@ -193,7 +188,6 @@
         openDialog(false);
       });
       form.querySelector('.discussion-channel-cancel').addEventListener('click', () => dialog.close());
-      archive.addEventListener('change', () => { form.elements.archived.value = String(archive.checked); });
     }
     const preference = document.getElementById('discussion-channel-notification-mode');
     if (preference) { preference.value = preference.dataset.current || 'ALL'; }

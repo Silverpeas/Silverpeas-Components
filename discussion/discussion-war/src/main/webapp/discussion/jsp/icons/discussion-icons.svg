@@ -48,4 +48,5 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
   <symbol id="panel-expand" viewBox="0 0 24 24"><path d="M4 4v16M8 12h12m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="quote" viewBox="0 0 24 24"><path d="M6 4a4 4 0 0 0 0 8h1c-.2 2-1.5 3.4-3.6 4.4L5 19c3.4-1.7 5-4.5 5-8V8a4 4 0 0 0-4-4Zm12 0a4 4 0 0 0 0 8h1c-.2 2-1.5 3.4-3.6 4.4L17 19c3.4-1.7 5-4.5 5-8V8a4 4 0 0 0-4-4Z" fill="currentColor" stroke="none"/></symbol>
   <symbol id="link" viewBox="0 0 24 24"><path d="m9 15 6-6m-5-2 2-2a5 5 0 0 1 7 7l-2 2m-3 3-2 2a5 5 0 0 1-7-7l2-2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="archive" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 4h18v5H3zM5 9v11h14V9M9 13h6"/></g></symbol>
 </svg>

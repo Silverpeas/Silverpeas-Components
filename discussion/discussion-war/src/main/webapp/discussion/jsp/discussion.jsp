@@ -145,6 +145,12 @@
                 </form>
                 <c:if test="${canManageChannels}">
                   <button id="discussion-manage-channel" type="button"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#settings"/></svg><fmt:message key="discussion.manageChannel"/></button>
+                  <c:if test="${not currentChannel.main}">
+                    <form method="post" action="${instanceBase}channels/${currentChannel.scopeKey}/archive">
+                      <input type="hidden" name="archived" value="${not currentChannel.archived}"/>
+                      <button type="submit"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#archive"/></svg><fmt:message key="${currentChannel.archived ? 'discussion.restoreChannel' : 'discussion.archiveChannel'}"/></button>
+                    </form>
+                  </c:if>
                 </c:if>
               </div>
             </details><c:if test="${currentChannel.archived}"><span class="discussion-channel-archived"><fmt:message key="discussion.channelArchived"/></span></c:if></div></c:if>
@@ -183,8 +189,7 @@
             <h2><fmt:message key="discussion.manageChannel"/></h2>
             <label><fmt:message key="discussion.channelName"/><input name="name" required maxlength="80" data-current="<c:out value='${currentChannel.channelName}'/>"/></label>
             <label><fmt:message key="discussion.channelDescription"/><textarea name="description" maxlength="255" data-current="<c:out value='${currentChannel.channelDescription}'/>"></textarea></label>
-            <label class="discussion-channel-archive-choice"><input name="archive" type="checkbox" data-current="${currentChannel.archived}" data-main="${currentChannel.main}"/><fmt:message key="discussion.archiveChannel"/></label>
-            <fieldset class="discussion-channel-rights">
+            <fieldset class="discussion-channel-rights" data-main="${currentChannel.main}">
               <legend><fmt:message key="discussion.channelWriterAccess"/></legend>
               <label><input type="radio" name="channelAccess" value="inherited" checked/><fmt:message key="discussion.channelAccessInherited"/></label>
               <label><input type="radio" name="channelAccess" value="restricted"/><fmt:message key="discussion.channelAccessRestricted"/></label>
@@ -194,7 +199,6 @@
                 <template><c:forEach items="${currentChannel.writerGrants}" var="grant"><i data-grant="<c:out value='${grant}'/>"></i></c:forEach></template>
               </div>
             </fieldset>
-            <input name="archived" type="hidden" value="false"/>
             <div><button type="button" class="discussion-channel-cancel"><fmt:message key="GML.cancel"/></button><button type="submit"><fmt:message key="GML.validate"/></button></div>
           </form>
         </dialog>

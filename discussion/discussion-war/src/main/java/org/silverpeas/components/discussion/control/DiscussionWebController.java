@@ -823,26 +823,63 @@ public class DiscussionWebController extends
   }
 
   @POST
-  @LowestRoleAccess(SilverpeasRole.ADMIN)
+  @LowestRoleAccess(value = SilverpeasRole.ADMIN, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("channels/create")
-  @RedirectToInternal("channels/{createdChannel}/Main")
+  @RedirectTo("{channelDestination}")
   public void createChannel(DiscussionWebRequestContext context) {
-    var channel = webResult(() -> channels().create(context.getComponentInstanceId(),
-        context.getRequest().getParameter("name"), context.getRequest().getParameter("description"), channelGrants(context)));
-    context.addRedirectVariable("createdChannel", channel.getScopeKey());
+    navigateAfterChannelAction(context, () -> {
+      var channel = channels().create(context.getComponentInstanceId(),
+          context.getRequest().getParameter("name"), context.getRequest().getParameter("description"),
+          channelGrants(context));
+      return context.getInstanceUriBase() + "channels/" + channel.getScopeKey() + "/Main";
+    });
   }
 
   @POST
-  @LowestRoleAccess(SilverpeasRole.ADMIN)
+  @LowestRoleAccess(value = SilverpeasRole.ADMIN, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
   @Path("channels/{channel}/settings")
-  @RedirectToInternal("Main")
+  @RedirectTo("{channelDestination}")
   public void updateChannel(DiscussionWebRequestContext context) {
-    String archived = context.getRequest().getParameter("archived");
-    if (!"true".equals(archived) && !"false".equals(archived)) { throw new WebApplicationException(400); }
-    webAction(() -> channels().update(context.getComponentInstanceId(), context.getPathVariables().get("channel"),
-        new org.silverpeas.components.discussion.service.DiscussionChannelService.ChannelSettings(
-            context.getRequest().getParameter("name"), context.getRequest().getParameter("description"),
-            Boolean.parseBoolean(archived), channelGrants(context))));
+    navigateAfterChannelAction(context, () -> {
+      channels().update(context.getComponentInstanceId(), context.getPathVariables().get("channel"),
+          new org.silverpeas.components.discussion.service.DiscussionChannelService.ChannelSettings(
+              context.getRequest().getParameter("name"), context.getRequest().getParameter("description"),
+              null, channelGrants(context)));
+      return context.getComponentUriBase() + "Main";
+    });
+  }
+
+  @POST
+  @LowestRoleAccess(value = SilverpeasRole.ADMIN, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
+  @Path("channels/{channel}/archive")
+  @RedirectTo("{channelDestination}")
+  public void archiveChannel(DiscussionWebRequestContext context) {
+    navigateAfterChannelAction(context, () -> {
+      String archived = context.getRequest().getParameter("archived");
+      if (!"true".equals(archived) && !"false".equals(archived)) {
+        throw new IllegalArgumentException("Invalid archive state");
+      }
+      channels().setArchived(context.getComponentInstanceId(),
+          context.getPathVariables().get("channel"), Boolean.parseBoolean(archived));
+      return context.getComponentUriBase() + "Main";
+    });
+  }
+
+  private void navigateAfterChannelAction(DiscussionWebRequestContext context, Supplier<String> action) {
+    String destination;
+    try {
+      destination = action.get();
+    } catch (SecurityException e) {
+      context.getResponse().setStatus(403);
+      destination = "/admin/jsp/accessForbidden.jsp";
+    } catch (RuntimeException e) {
+      int status = e instanceof IllegalArgumentException ? 400 :
+          e instanceof OptimisticLockException ? 409 : 500;
+      context.getResponse().setStatus(status);
+      context.getRequest().setAttribute("jakarta.servlet.jsp.jspException", e);
+      destination = "/admin/jsp/errorpageMain.jsp";
+    }
+    context.addRedirectVariable("channelDestination", destination);
   }
 
   private java.util.Set<String> channelGrants(DiscussionWebRequestContext context) {
@@ -851,7 +888,7 @@ public class DiscussionWebController extends
       return null;
     }
     if (!"restricted".equals(mode)) {
-      throw new WebApplicationException(400);
+      throw new IllegalArgumentException("Invalid channel access mode");
     }
     String[] selected = context.getRequest().getParameterValues("writerGrants");
     return selected == null ? java.util.Set.of() : new java.util.HashSet<>(java.util.Arrays.asList(selected));
