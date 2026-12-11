@@ -806,6 +806,23 @@ public class DiscussionWebController extends
   }
 
   @POST
+  @LowestRoleAccess(SilverpeasRole.WRITER)
+  @Path("channels/{channel}/clipboard")
+  @RedirectToInternal("Main")
+  public void copyChannelLink(DiscussionWebRequestContext context)
+      throws org.silverpeas.core.clipboard.ClipboardException {
+    var channel = webResult(() -> channels().select(context.getComponentInstanceId(), context.getChannelScope()));
+    String title = channel.getChannelName();
+    if (title == null || title.isBlank()) {
+      title = context.getMultilang().getString("discussion.general");
+    }
+    String link = org.silverpeas.core.util.URLUtil.getApplicationURL() + context.getInstanceUriBase()
+        + "channels/" + channel.getScopeKey() + "/Main";
+    addClipboardSelection(new DiscussionChannelSelection(channel.getId(), channel.getComponentInstanceId(), title, link));
+    org.silverpeas.core.notification.message.MessageNotifier.addInfo(context.getMultilang().getString("discussion.channelLinkAdded"));
+  }
+
+  @POST
   @LowestRoleAccess(SilverpeasRole.ADMIN)
   @Path("channels/create")
   @RedirectToInternal("channels/{createdChannel}/Main")

@@ -127,16 +127,27 @@
         data-close-image="<fmt:message key='discussion.closeImage'/>" data-emoji-label="<fmt:message key='discussion.emoji'/>"
         data-mention-label="<fmt:message key='discussion.mention'/>">
       <header class="discussion-header">
-        <button id="discussion-channels-toggle" class="discussion-channel-toggle" type="button" aria-controls="discussion-channels" aria-expanded="true" title="<fmt:message key='discussion.showChannels'/>" aria-label="<fmt:message key='discussion.showChannels'/>"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#menu"/></svg><span id="discussion-channels-unread" class="discussion-channel-count" hidden></span></button>
+        <button id="discussion-channels-toggle" class="discussion-channel-toggle" type="button" aria-controls="discussion-channels" aria-expanded="true" title="<fmt:message key='discussion.showChannels'/>" aria-label="<fmt:message key='discussion.showChannels'/>"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#panel-expand"/></svg><span id="discussion-channels-unread" class="discussion-channel-count" hidden></span></button>
         <div class="discussion-heading">
-          <h1 title="<c:out value='${instanceInfo.description}'/>"><c:out value="${instanceInfo.title}"/></h1>
           <c:if test="${not empty threadRoot}">
+          <h1 title="<c:out value='${instanceInfo.description}'/>"><c:out value="${instanceInfo.title}"/></h1>
             <p class="discussion-thread-context"><a class="discussion-thread-back" href="${base}messages/${threadRoot.id}#message-${threadRoot.id}"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#arrow-left"/></svg><fmt:message key="discussion.backToDiscussion"/></a>
               <strong><fmt:message key="discussion.thread"/></strong>
               <c:if test="${not threadRoot.deleted}"><span><fmt:message key="discussion.replyTo"/> <c:out value="${threadRoot.creator.displayedName}"/></span></c:if>
             </p>
           </c:if>
-          <c:if test="${empty threadRoot}"><p class="discussion-subtitle discussion-channel-heading"><strong># <span id="discussion-channel-title"><c:choose><c:when test="${empty currentChannel.channelName}"><fmt:message key="discussion.general"/></c:when><c:otherwise><c:out value="${currentChannel.channelName}"/></c:otherwise></c:choose></span></strong><span><c:choose><c:when test="${currentChannel.main and empty currentChannel.channelDescription}"><c:out value="${instanceInfo.description}"/></c:when><c:otherwise><c:out value="${currentChannel.channelDescription}"/></c:otherwise></c:choose></span><c:if test="${currentChannel.archived}"><span class="discussion-channel-archived"><fmt:message key="discussion.channelArchived"/></span></c:if></p></c:if>
+          <c:if test="${empty threadRoot}"><div class="discussion-channel-heading"><h1 title="<c:out value='${currentChannel.main and empty currentChannel.channelDescription ? instanceInfo.description : currentChannel.channelDescription}'/>"># <span id="discussion-channel-title"><c:choose><c:when test="${empty currentChannel.channelName}"><fmt:message key="discussion.general"/></c:when><c:otherwise><c:out value="${currentChannel.channelName}"/></c:otherwise></c:choose></span></h1>
+            <details id="discussion-channel-actions">
+              <summary class="discussion-icon-button" aria-label="<fmt:message key='discussion.channelActions'/>" title="<fmt:message key='discussion.channelActions'/>"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></summary>
+              <div class="discussion-channel-action-list">
+                <form method="post" action="${instanceBase}channels/${currentChannel.scopeKey}/clipboard">
+                  <button type="submit"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#link"/></svg><fmt:message key="discussion.copyChannelLink"/></button>
+                </form>
+                <c:if test="${canManageChannels}">
+                  <button id="discussion-manage-channel" type="button"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#settings"/></svg><fmt:message key="discussion.manageChannel"/></button>
+                </c:if>
+              </div>
+            </details><c:if test="${currentChannel.archived}"><span class="discussion-channel-archived"><fmt:message key="discussion.channelArchived"/></span></c:if></div></c:if>
         </div>
         <form id="discussion-search" class="discussion-search" action="${base}search" method="get" role="search">
           <label class="discussion-compose-label" for="discussion-search-query"><fmt:message key="discussion.search"/></label>
@@ -161,7 +172,7 @@
         </c:forEach>
       </template>
       <nav id="discussion-channels" class="discussion-channels" aria-label="<fmt:message key='discussion.channels'/>">
-        <div class="discussion-channels-heading"><h2><fmt:message key="discussion.channels"/></h2><c:if test="${canManageChannels}"><button id="discussion-channel-create" class="discussion-icon-button" type="button" title="<fmt:message key='discussion.createChannel'/>" aria-label="<fmt:message key='discussion.createChannel'/>"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#plus"/></svg></button></c:if><button id="discussion-channels-close" class="discussion-icon-button" type="button" title="<fmt:message key='discussion.closeChannels'/>" aria-label="<fmt:message key='discussion.closeChannels'/>"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#panel-collapse"/></svg></button></div>
+        <div class="discussion-channels-heading"><h2><fmt:message key="discussion.channels"/></h2><c:if test="${canManageChannels}"><button id="discussion-channel-create" class="discussion-icon-button" type="button" title="<fmt:message key='discussion.createChannel'/>" aria-label="<fmt:message key='discussion.createChannel'/>"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#plus"/></svg></button></c:if><button id="discussion-channels-close" aria-controls="discussion-channels" aria-expanded="true" class="discussion-icon-button" type="button" title="<fmt:message key='discussion.closeChannels'/>" aria-label="<fmt:message key='discussion.closeChannels'/>"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#panel-collapse"/></svg></button></div>
         <div id="discussion-channel-list"><jsp:include page="channels.jsp"/></div>
 
         <p id="discussion-channels-error" class="discussion-presence-error" hidden role="status"><fmt:message key="discussion.error"/></p>

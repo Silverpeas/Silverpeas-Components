@@ -35,7 +35,6 @@
       <c:if test="${not item.conversation.archived}">
         <li data-channel-scope="${item.conversation.scopeKey}" data-unread="${item.unread}" data-mentions="${item.mentions}" data-archived="${item.conversation.archived}">
           <a href="${channelsBase}channels/${item.conversation.scopeKey}/Main" class="discussion-channel-link" title="<c:out value='${item.conversation.channelDescription}'/>"><span class="discussion-channel-name"># <c:choose><c:when test="${empty item.conversation.channelName}"><fmt:message key="discussion.general"/></c:when><c:otherwise><c:out value="${item.conversation.channelName}"/></c:otherwise></c:choose></span><c:if test="${item.mentions gt 0}"><span class="discussion-channel-mentions">@ <c:out value="${item.mentions}"/></span></c:if><c:if test="${item.unread gt 0}"><span class="discussion-channel-count" aria-label="${item.unread} <fmt:message key='discussion.unread'/>">●</span></c:if></a>
-          <c:if test="${canManageChannels}"><button class="discussion-icon-button discussion-channel-settings" type="button" title="<fmt:message key='discussion.manageChannel'/>" aria-label="<fmt:message key='discussion.manageChannel'/>" hidden><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#settings"/></svg></button></c:if>
         </li>
       </c:if>
     </c:forEach>
@@ -50,7 +49,6 @@
           <c:if test="${item.conversation.archived}">
             <li data-channel-scope="${item.conversation.scopeKey}" data-unread="${item.unread}" data-mentions="${item.mentions}" data-archived="${item.conversation.archived}">
               <a href="${channelsBase}channels/${item.conversation.scopeKey}/Main" class="discussion-channel-link" title="<c:out value='${item.conversation.channelDescription}'/>"><span class="discussion-channel-name"># <c:choose><c:when test="${empty item.conversation.channelName}"><fmt:message key="discussion.general"/></c:when><c:otherwise><c:out value="${item.conversation.channelName}"/></c:otherwise></c:choose></span><c:if test="${item.mentions gt 0}"><span class="discussion-channel-mentions">@ <c:out value="${item.mentions}"/></span></c:if><c:if test="${item.unread gt 0}"><span class="discussion-channel-count" aria-label="${item.unread} <fmt:message key='discussion.unread'/>">●</span></c:if></a>
-              <c:if test="${canManageChannels}"><button class="discussion-icon-button discussion-channel-settings" type="button" title="<fmt:message key='discussion.manageChannel'/>" aria-label="<fmt:message key='discussion.manageChannel'/>" hidden><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#settings"/></svg></button></c:if>
             </li>
           </c:if>
         </c:forEach>

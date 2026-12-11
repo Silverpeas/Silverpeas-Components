@@ -34,21 +34,27 @@
     const error = document.getElementById('discussion-channels-error');
     const media = window.matchMedia('(max-width: 760px)');
     const close = document.getElementById('discussion-channels-close');
-    const showLabel = toggle.getAttribute('aria-label');
-    const hideLabel = close.getAttribute('aria-label') || close.textContent;
     const setOpen = (open, remember = false) => {
       nav.hidden = !open;
       discussion.classList.toggle('discussion-channels-open', open);
       toggle.setAttribute('aria-expanded', String(open));
-      toggle.setAttribute('aria-label', open ? hideLabel : showLabel);
-      toggle.title = open ? hideLabel : showLabel;
+      close.setAttribute('aria-expanded', String(open));
       discussion.querySelector('.discussion-workspace').inert = open && media.matches;
       if (remember) { window.DiscussionViewState?.rememberChannels(open); }
       window.dispatchEvent(new Event('resize'));
     };
-    toggle.addEventListener('click', () => setOpen(nav.hidden, true));
+    toggle.addEventListener('click', () => { setOpen(true, true); close.focus(); });
     close.addEventListener('click', () => { setOpen(false, true); toggle.focus(); });
+    const actions = document.getElementById('discussion-channel-actions');
+    document.addEventListener('click', event => {
+      if (actions?.open && !actions.contains(event.target)) { actions.open = false; }
+    });
     document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && actions?.open) {
+        actions.open = false;
+        actions.querySelector('summary').focus();
+        return;
+      }
       if (event.key === 'Escape' && !nav.hidden && !document.querySelector('dialog[open]')) {
         setOpen(false, true); toggle.focus();
       }
@@ -62,8 +68,6 @@
         const current = row.dataset.channelScope === scope;
         const link = row.querySelector('a');
         if (current) { link.setAttribute('aria-current', 'page'); }
-        const settings = row.querySelector('.discussion-channel-settings');
-        if (settings) { settings.hidden = !current; }
         row.classList.toggle('discussion-channel-unread', Number(row.dataset.unread) > 0);
         if (!current && row.dataset.archived !== 'true') { unread += Number(row.dataset.unread) || 0; }
       });
@@ -183,8 +187,10 @@
         dialog.showModal();
       };
       document.getElementById('discussion-channel-create').addEventListener('click', () => openDialog(true));
-      list.addEventListener('click', event => {
-        if (event.target.closest('.discussion-channel-settings')) { openDialog(false); }
+      document.getElementById('discussion-manage-channel')?.addEventListener('click', () => {
+        actions.open = false;
+        actions.querySelector('summary').focus();
+        openDialog(false);
       });
       form.querySelector('.discussion-channel-cancel').addEventListener('click', () => dialog.close());
       archive.addEventListener('change', () => { form.elements.archived.value = String(archive.checked); });

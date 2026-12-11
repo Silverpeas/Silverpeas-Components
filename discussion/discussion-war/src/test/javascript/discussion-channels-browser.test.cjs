@@ -36,7 +36,7 @@ window.spServerEventSource={isEnabled:()=>true,addEventListener:(name,fn,id)=>ha
 window.calls=[];window.sp={ajaxRequest:url=>({send:async()=>{calls.push(url);return {responseText:window.newRows||${JSON.stringify(rows())}};}})};
 </script><script src="/assets/javaScript/discussion-view-state.js" defer></script><script src="/assets/javaScript/discussion-channels.js" defer></script><script src="/assets/javaScript/discussion-layout.js" defer></script></head><body>
 <main id="discussion" data-instance-id="discussion1" data-user-id="2" data-channel-scope="${scope}" data-channels="/channels">
-<header class="discussion-header"><button id="discussion-channels-toggle" aria-expanded="false" aria-controls="discussion-channels" title="Afficher les canaux" aria-label="Afficher les canaux"><svg class="discussion-icon" aria-hidden="true"><use href="/assets/icons/discussion-icons.svg#menu"/></svg><span id="discussion-channels-unread" hidden></span></button><div class="discussion-heading"><h1>Discussion</h1><p id="discussion-channel-title">${scope}</p></div></header>
+<header class="discussion-header"><button id="discussion-channels-toggle" aria-expanded="false" aria-controls="discussion-channels" title="Afficher les canaux" aria-label="Afficher les canaux"><svg class="discussion-icon" aria-hidden="true"><use href="/assets/icons/discussion-icons.svg#panel-expand"/></svg><span id="discussion-channels-unread" hidden></span></button><div class="discussion-heading"><h1>Discussion</h1><p id="discussion-channel-title">${scope}</p></div></header>
 <nav id="discussion-channels" class="discussion-channels" hidden><button id="discussion-channels-close" aria-label="Replier la liste des canaux"><svg><use href="/assets/icons/discussion-icons.svg#panel-collapse"/></svg></button><div id="discussion-channel-list">${rows()}</div><button id="discussion-channel-create" aria-label="Créer un canal" title="Créer un canal"><svg class="discussion-icon" aria-hidden="true"><use href="/assets/icons/discussion-icons.svg#plus"/></svg></button><p id="discussion-channels-error" hidden>Erreur</p></nav>
 <dialog id="discussion-channel-dialog"><form data-create="/channels/create" data-update="/channels/${scope}/settings"><input name="name" data-current="${scope}" required maxlength="80"><textarea name="description" data-current="Description"></textarea><label><input name="archive" type="checkbox" data-main="${scope==='main'}" data-current="${scope==='old'}">Archiver</label><input name="archived" type="hidden" value="false"><button type="button" class="discussion-channel-cancel">Annuler</button></form></dialog>
 <div class="discussion-workspace"><div class="discussion-stream"><div class="discussion-scroll"><section id="discussion-history"><article>Un message de ${scope}</article></section></div><form class="discussion-composer"><textarea id="discussion-body" name="body"></textarea><input type="file" name="images" multiple hidden><input type="file" name="files" multiple hidden></form></div><aside class="discussion-sidebar">Participants</aside></div></main></body></html>`;
@@ -52,7 +52,7 @@ async function setup(width=1280) {
   });
   await page.goto('http://discussion.test/');
   const frame=()=>page.frames().find(f=>f.url().includes('/channels/'));
-  await page.frameLocator('#app').locator('#discussion-channels-toggle').waitFor();
+  await page.frameLocator('#app').locator('#discussion-channels-close').waitFor();
   return {browser,page,frame};
 }
 test('channel drawer starts open and shifts the desktop conversation without horizontal overflow',async()=>{
@@ -123,7 +123,7 @@ test('archives start collapsed, do not inflate active unread counts and retain t
     assert.equal(await app.locator('a[href="/channels/old/Main"]').isVisible(),false);
     assert.equal(await app.locator('#discussion-channels-unread').textContent(),'3');
     assert.equal((await app.locator('#discussion-channels-toggle').textContent()).trim(),'3');
-    assert.equal(await app.locator('#discussion-channels-toggle').getAttribute('aria-label'),'Replier la liste des canaux');
+    assert.equal(await app.locator('#discussion-channels-toggle').getAttribute('aria-label'),'Afficher les canaux');
     assert.equal(await app.locator('#discussion-channel-create').textContent(),'');
     assert.equal(await app.locator('.discussion-channel-settings:visible').count(),1);
     assert.equal(await app.locator('.discussion-channel-settings:visible').textContent(),'');
@@ -184,8 +184,8 @@ test('channel drawer preference survives reloads and channel changes with matchi
     assert.equal(await app.locator('#discussion').evaluate(node => node.classList.contains('discussion-channels-open')), false);
     await app.locator('#discussion-channels-toggle').click();
     await app.goto('http://discussion.test/channels/main/Main');
-    await app.locator('#discussion-channels-toggle').waitFor();
-    assert.equal(await app.locator('#discussion-channels').isVisible(), true);
+    await app.locator('#discussion-channels-close').waitFor();
+    assert.equal(await app.locator('#discussion-channels-toggle').isVisible(), false);
     assert.equal(await app.locator('#discussion-channels-toggle').getAttribute('aria-expanded'), 'true');
   } finally {await browser.close();}
 });
