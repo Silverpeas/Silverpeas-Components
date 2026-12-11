@@ -38,6 +38,8 @@ import org.silverpeas.components.discussion.web.DiscussionParticipantService;
 import org.silverpeas.components.discussion.web.DiscussionPublicationService;
 import org.silverpeas.core.admin.user.model.SilverpeasRole;
 import org.silverpeas.core.util.ServiceProvider;
+import org.silverpeas.core.util.URLUtil;
+import org.silverpeas.core.web.mvc.webcomponent.Navigation;
 import org.silverpeas.core.web.mvc.controller.ComponentContext;
 import org.silverpeas.core.web.mvc.controller.MainSessionController;
 import org.silverpeas.core.web.mvc.webcomponent.annotation.Homepage;
@@ -865,7 +867,50 @@ public class DiscussionWebController extends
     });
   }
 
+  @GET
+  @LowestRoleAccess(value = SilverpeasRole.ADMIN, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
+  @Path("channels/{channel}/export")
+  @jakarta.ws.rs.Produces("application/zip")
+  public void exportChannel(DiscussionWebRequestContext context) throws java.io.IOException {
+    var file = java.nio.file.Files.createTempFile("discussion-", ".zip");
+    try {
+      try (var output = java.nio.file.Files.newOutputStream(file)) {
+        channelArchive().export(context.getComponentInstanceId(), context.getChannelScope(),
+            context.getMultilang().getString("discussion.general"), output);
+      }
+      context.getResponse().setHeader("Content-Disposition", "attachment; filename=canal-"
+          + context.getChannelScope().replaceAll("[^a-zA-Z0-9_-]", "_") + ".zip");
+      context.getResponse().setContentLengthLong(java.nio.file.Files.size(file));
+      java.nio.file.Files.copy(file, context.getResponse().getOutputStream());
+    } finally {
+      java.nio.file.Files.deleteIfExists(file);
+    }
+  }
+
+  @POST
+  @LowestRoleAccess(value = SilverpeasRole.ADMIN, onError = @RedirectTo("/admin/jsp/accessForbidden.jsp"))
+  @Path("channels/{channel}/delete")
+  public Navigation deleteChannel(DiscussionWebRequestContext context) {
+    return new Navigation(channelActionDestination(context, () -> {
+      if (!"true".equals(context.getRequest().getParameter("confirmed"))) {
+        throw new IllegalArgumentException("Channel deletion requires confirmation");
+      }
+      channelArchive().delete(context.getComponentInstanceId(), context.getChannelScope());
+      // A fresh GET must bind the general channel after deleting the current one.
+      return URLUtil.getFullApplicationURL(context.getRequest()) + context.getInstanceUriBase()
+          + "channels/main/Main";
+    }));
+  }
+
+  private org.silverpeas.components.discussion.DiscussionChannelArchive channelArchive() {
+    return ServiceProvider.getService(org.silverpeas.components.discussion.DiscussionChannelArchive.class);
+  }
+
   private void navigateAfterChannelAction(DiscussionWebRequestContext context, Supplier<String> action) {
+    context.addRedirectVariable("channelDestination", channelActionDestination(context, action));
+  }
+
+  private String channelActionDestination(DiscussionWebRequestContext context, Supplier<String> action) {
     String destination;
     try {
       destination = action.get();
@@ -879,7 +924,7 @@ public class DiscussionWebController extends
       context.getRequest().setAttribute("jakarta.servlet.jsp.jspException", e);
       destination = "/admin/jsp/errorpageMain.jsp";
     }
-    context.addRedirectVariable("channelDestination", destination);
+    return destination;
   }
 
   private java.util.Set<String> channelGrants(DiscussionWebRequestContext context) {

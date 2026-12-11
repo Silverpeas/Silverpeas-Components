@@ -30,6 +30,13 @@ import org.silverpeas.core.persistence.datasource.repository.jpa.SilverpeasJpaEn
 
 @Repository
 public class DiscussionMessageRepository extends SilverpeasJpaEntityRepository<DiscussionMessage> {
+  public List<DiscussionMessage> chronological(String conversationId) {
+    return getEntityManager().createQuery("""
+        select m from DiscussionMessage m where m.conversationId = :conversation
+        order by m.sequenceNumber
+        """, DiscussionMessage.class).setParameter("conversation", conversationId).getResultList();
+  }
+
   public List<DiscussionMessage> pinned(String conversationId) {
     return getEntityManager().createQuery("""
         select m from DiscussionMessage m where m.conversationId = :conversation

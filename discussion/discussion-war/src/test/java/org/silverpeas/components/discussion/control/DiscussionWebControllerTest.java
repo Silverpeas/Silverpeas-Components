@@ -581,14 +581,15 @@ class DiscussionWebControllerTest {
   }
 
   @Test
-  void everyNavigationAndMutationRouteRequiresAWriter() {
+  void everyRouteRequiresItsExpectedRole() {
     for (var method : DiscussionWebController.class.getDeclaredMethods()) {
       if (method.isAnnotationPresent(jakarta.ws.rs.GET.class)
           || method.isAnnotationPresent(jakarta.ws.rs.POST.class)) {
         var restriction = method.getAnnotation(
             org.silverpeas.core.web.mvc.webcomponent.annotation.LowestRoleAccess.class);
         assertNotNull(restriction, method.getName());
-        assertEquals(java.util.Set.of("createChannel", "updateChannel").contains(method.getName())
+        assertEquals(java.util.Set.of("createChannel", "updateChannel", "archiveChannel",
+            "exportChannel", "deleteChannel").contains(method.getName())
             ? SilverpeasRole.ADMIN : SilverpeasRole.WRITER, restriction.value(), method.getName());
       }
     }

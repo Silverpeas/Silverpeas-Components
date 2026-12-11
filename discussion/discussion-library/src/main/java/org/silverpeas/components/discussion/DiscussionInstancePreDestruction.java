@@ -58,7 +58,7 @@ public class DiscussionInstancePreDestruction implements ComponentInstancePreDes
     conversations.channels(instanceId).forEach(this::destroyConversation);
   }
 
-  private void destroyConversation(Conversation conversation) {
+  void destroyConversation(Conversation conversation) {
     if (conversation.isRestricted()) {
       conversation.setWriterGrants(null);
       conversations.saveProfile(conversation);

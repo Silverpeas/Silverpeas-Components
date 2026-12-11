@@ -52,6 +52,12 @@ public class DiscussionMessageIndex {
   @Inject
   private IndexEngineProxy index;
 
+  public record Removed(String instanceId, String messageId) { }
+
+  public void removeAfterCommit(@Observes(during = TransactionPhase.AFTER_SUCCESS) Removed event) {
+    index.delete(new IndexEntryKey(event.instanceId(), TYPE, event.messageId()));
+  }
+
   public void schedule(String instanceId, String messageId) {
     events.fire(new DiscussionIndexEvent(instanceId, messageId));
   }

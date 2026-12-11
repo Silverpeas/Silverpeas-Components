@@ -46,6 +46,64 @@
     toggle.addEventListener('click', () => { setOpen(true, true); close.focus(); });
     close.addEventListener('click', () => { setOpen(false, true); toggle.focus(); });
     const actions = document.getElementById('discussion-channel-actions');
+    const deleteButton = document.getElementById('discussion-delete-channel');
+    deleteButton?.addEventListener('click', () => {
+      actions.open = false;
+      const dialog = document.getElementById('discussion-delete-confirmation');
+      const checkbox = dialog.querySelector('input');
+      const progress = dialog.querySelector('[role=status]');
+      const error = dialog.querySelector('[role=alert]');
+      const controller = new AbortController();
+      let busy = false;
+      checkbox.checked = true;
+      checkbox.disabled = false;
+      progress.hidden = true;
+      error.hidden = true;
+      window.jQuery(dialog).popup('confirmation', {
+        title: deleteButton.textContent.trim(),
+        buttonTextYes: dialog.dataset.delete,
+        buttonTextNo: dialog.dataset.cancel,
+        callbackOnClose: () => controller.abort(),
+        callback: () => {
+          submitDeletion();
+          return false;
+        }
+      });
+      async function submitDeletion() {
+        if (busy) { return; }
+        busy = true;
+        checkbox.disabled = true;
+        error.hidden = true;
+        try {
+          if (checkbox.checked) {
+            progress.hidden = false;
+            const response = await fetch(document.getElementById('discussion-export-channel').action,
+                {signal: controller.signal, cache: 'no-store'});
+            if (!response.ok || response.headers.get('Content-Type')?.split(';')[0] !== 'application/zip') {
+              throw new Error('Channel export failed');
+            }
+            const blob = await response.blob();
+            controller.signal.throwIfAborted();
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'canal-' + scope + '.zip';
+            document.body.append(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+          }
+          deleteButton.form.elements.confirmed.value = 'true';
+          deleteButton.form.requestSubmit();
+        } catch (failure) {
+          if (!controller.signal.aborted) {
+            error.hidden = false;
+            progress.hidden = true;
+            checkbox.disabled = false;
+            busy = false;
+          }
+        }
+      }
+    });
     document.addEventListener('click', event => {
       if (actions?.open && !actions.contains(event.target)) { actions.open = false; }
     });

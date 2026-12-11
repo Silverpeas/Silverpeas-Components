@@ -53,7 +53,7 @@
   <title><c:out value="${instanceInfo.title}"/></title>
   <script src="<c:url value='/discussion/jsp/javaScript/discussion-initial-display.js'/>"></script>
   <view:looknfeel/>
-  <c:if test="${canManageChannels}"><view:includePlugin name="listOfUsersAndGroups"/></c:if>
+  <c:if test="${canManageChannels}"><view:includePlugin name="listOfUsersAndGroups"/><view:includePlugin name="popup"/></c:if>
   <view:includePlugin name="preview"/>
   <view:includePlugin name="userZoom"/>
   <script src="<c:url value='/discussion/jsp/javaScript/discussion-user-zoom.js'/>" defer></script>
@@ -145,6 +145,15 @@
                 </form>
                 <c:if test="${canManageChannels}">
                   <button id="discussion-manage-channel" type="button"><svg class="discussion-icon" aria-hidden="true"><use href="<c:url value='/discussion/jsp/icons/discussion-icons.svg'/>#settings"/></svg><fmt:message key="discussion.manageChannel"/></button>
+                  <form id="discussion-export-channel" method="get" action="${instanceBase}channels/${currentChannel.scopeKey}/export">
+                    <button type="submit"><fmt:message key="discussion.exportChannel"/></button>
+                  </form>
+                  <c:if test="${not currentChannel.main and currentChannel.archived}">
+                    <form method="post" action="${instanceBase}channels/${currentChannel.scopeKey}/delete">
+                      <input type="hidden" name="confirmed" value="false"/>
+                      <button type="button" id="discussion-delete-channel"><fmt:message key="discussion.deleteChannel"/></button>
+                    </form>
+                  </c:if>
                   <c:if test="${not currentChannel.main}">
                     <form method="post" action="${instanceBase}channels/${currentChannel.scopeKey}/archive">
                       <input type="hidden" name="archived" value="${not currentChannel.archived}"/>
@@ -183,6 +192,16 @@
 
         <p id="discussion-channels-error" class="discussion-presence-error" hidden role="status"><fmt:message key="discussion.error"/></p>
       </nav>
+      <c:if test="${canManageChannels and empty threadRoot and currentChannel.archived and not currentChannel.main}">
+        <div id="discussion-delete-confirmation" style="display:none"
+             data-delete="<fmt:message key='GML.delete'/>" data-cancel="<fmt:message key='GML.cancel'/>">
+          <p><strong><c:out value="${currentChannel.channelName}"/></strong></p>
+          <p><fmt:message key="discussion.confirmDeleteChannel"/></p>
+          <label><input type="checkbox" checked/> <fmt:message key="discussion.exportBeforeDelete"/></label>
+          <p role="status" hidden><fmt:message key="discussion.preparingExport"/></p>
+          <p role="alert" hidden><fmt:message key="discussion.exportFailed"/></p>
+        </div>
+      </c:if>
       <c:if test="${canManageChannels}">
         <dialog id="discussion-channel-dialog" class="discussion-channel-dialog">
           <form method="post" action="${instanceBase}channels/create" data-create="${instanceBase}channels/create" data-update="${instanceBase}channels/${currentChannel.scopeKey}/settings">
