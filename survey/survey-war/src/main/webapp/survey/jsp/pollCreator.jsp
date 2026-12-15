@@ -158,11 +158,11 @@ void displayAnswer(int i, String style, MultiSilverpeasBundle resources, List<Co
       if (item.isFormField()) {
         String mpName = item.getFieldName();
         if (mpName.startsWith("answer")) {
-          answerInput = item.getContent();
+          answerInput = item.getContent(Charsets.UTF_8);
           answer = new Answer(null, null, answerInput, 0, 0, false, "", 0, false, null);
           answers.add(answer);
         } else if ("suggestionLabel".equals(mpName)) {
-          answerInput = item.getContent();
+          answerInput = item.getContent(Charsets.UTF_8);
           answer = new Answer(null, null, answerInput, 0, 0, false, "", 0, true, null);
           answers.add(answer);
         } else if (mpName.startsWith("valueImageGallery")) {
