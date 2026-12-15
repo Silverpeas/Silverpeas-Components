@@ -47,36 +47,36 @@ void displayAnswer(int i, String style, MultiSilverpeasBundle resources, List<Co
   out.println("<div class=\"field\">");
   out.println("<label for=\""+inputName+"\" class=\"txtlibform\">"+resources.getString("SurveyCreationAnswerNb") + "&nbsp;" + (i+1)+"</label>");
   out.println("<div class=\"champs\">");
-  	out.println("<input type=\"text\" name=\"" + inputName + "\" value=\"\" size=\"60\" maxlength=\"" + DBUtil.getTextFieldLength() + "\"/>");
+    out.println("<input type=\"text\" name=\"" + inputName + "\" value=\"\" size=\"60\" maxlength=\"" + DBUtil.getTextFieldLength() + "\"/>");
   out.println("</div>");
   out.println("</div>");
   
   if (!style.equals("list")) {
     out.println("<div class=\"field fieldImage\">");
     out.println("<label for=\"image" + i + "\" class=\"txtlibform\">"+resources.getString("SurveyCreationAnswerImage") + "&nbsp;" + (i+1)+"</label>");
-  	out.println("<div class=\"champs\">");
-  	out.println("<div class=\"thumbnailPreviewAndActions\" id=\"thumbnailPreviewAndActions" + i + "\">");
-  		out.println("<div class=\"thumbnailPreview\">");
-  		out.println("<img alt=\"\" class=\"thumbnail\" id=\"thumbnail" + i + "\" src=\"null\">");
-  		out.println("</div>");
-  		out.println("<div class=\"thumbnailActions\" id=\"thumbnailActions" + i + "\">");
-  		out.println("<a href=\"javascript:deleteImage("+i+")\"><img title=\""+resources.getString("survey.answer.image.delete")+"\" alt=\""+resources.getString("survey.answer.image.delete")+"\" src=\"/silverpeas/util/icons/cross.png\"> "+resources.getString("survey.answer.image.delete")+"</a>");
-  		out.println("</div>");
-  		out.println("</div>");
-	
-  		out.println("<div class=\"thumbnailInputs\">");
-  		out.println("<img title=\""+resources.getString("survey.answer.image.select")+"\" alt=\""+resources.getString("survey.answer.image.select")+"\" src=\"/silverpeas/util/icons/images.png\"> <input type=\"file\" id=\"thumbnailFile\" size=\"40\" name=\"image"+i+"\">");
-  		out.println("<span class=\"txtsublibform\"> ou </span><input type=\"hidden\" name=\"valueImageGallery" + i + "\" id=\"valueImageGallery" + i + "\">");
-  		out.println(" <select class=\"galleries\" name=\"galleries\" onchange=\"choixGallery(this, '" + i + "');this.selectedIndex=0;\"> ");
-	      out.println(" <option selected>" + resources.getString("GML.thumbnail.galleries") + "</option> ");
-	      for (int k = 0; k < galleries.size(); k++) {
-	        ComponentInstLight gallery = galleries.get(k);
-	        out.println(" <option value=\"" + gallery.getId() + "\">" + gallery.getLabel() + "</option> ");
-	      }
-	      out.println("</select>");
-	      out.println("</div>");
-	out.println("</div>");
-	out.println("</div>");
+    out.println("<div class=\"champs\">");
+    out.println("<div class=\"thumbnailPreviewAndActions\" id=\"thumbnailPreviewAndActions" + i + "\">");
+      out.println("<div class=\"thumbnailPreview\">");
+      out.println("<img alt=\"\" class=\"thumbnail\" id=\"thumbnail" + i + "\" src=\"null\">");
+      out.println("</div>");
+      out.println("<div class=\"thumbnailActions\" id=\"thumbnailActions" + i + "\">");
+      out.println("<a href=\"javascript:deleteImage("+i+")\"><img title=\""+resources.getString("survey.answer.image.delete")+"\" alt=\""+resources.getString("survey.answer.image.delete")+"\" src=\"/silverpeas/util/icons/cross.png\"> "+resources.getString("survey.answer.image.delete")+"</a>");
+      out.println("</div>");
+      out.println("</div>");
+  
+      out.println("<div class=\"thumbnailInputs\">");
+      out.println("<img title=\""+resources.getString("survey.answer.image.select")+"\" alt=\""+resources.getString("survey.answer.image.select")+"\" src=\"/silverpeas/util/icons/images.png\"> <input type=\"file\" id=\"thumbnailFile\" size=\"40\" name=\"image"+i+"\">");
+      out.println("<span class=\"txtsublibform\"> ou </span><input type=\"hidden\" name=\"valueImageGallery" + i + "\" id=\"valueImageGallery" + i + "\">");
+      out.println(" <select class=\"galleries\" name=\"galleries\" onchange=\"choixGallery(this, '" + i + "');this.selectedIndex=0;\"> ");
+        out.println(" <option selected>" + resources.getString("GML.thumbnail.galleries") + "</option> ");
+        for (int k = 0; k < galleries.size(); k++) {
+          ComponentInstLight gallery = galleries.get(k);
+          out.println(" <option value=\"" + gallery.getId() + "\">" + gallery.getLabel() + "</option> ");
+        }
+        out.println("</select>");
+        out.println("</div>");
+  out.println("</div>");
+  out.println("</div>");
   }
 }
 %>
@@ -113,9 +113,9 @@ void displayAnswer(int i, String style, MultiSilverpeasBundle resources, List<Co
     String positions = FileUploadUtil.getOldParameter(items, "Positions");
     
     //Mode anonyme -> force les votes à être tous anonymes
-	if(surveyScc.isAnonymousModeEnabled()) {
-		anonymous = "1";
-	}
+    if(surveyScc.isAnonymousModeEnabled()) {
+      anonymous = "1";
+    }
 
 //Icons
     String mandatoryField = m_context + "/util/icons/mandatoryField.gif";
@@ -241,7 +241,7 @@ void displayAnswer(int i, String style, MultiSilverpeasBundle resources, List<Co
     {
       var inputName = document.pollForm.elements[i].name;
       if (inputName) {
-    	  inputName = inputName.substring(0, 5);
+        inputName = inputName.substring(0, 5);
       }
       if (inputName == "answe" ) {
         if (isWhitespace(stripInitialWhitespace(document.pollForm.elements[i].value))) {
@@ -316,7 +316,7 @@ void displayAnswer(int i, String style, MultiSilverpeasBundle resources, List<Co
       }
       <% } %>
       if (!isWhitespace(beginDate)) {
-    	if (!isDateOK(beginDate, '<%=resources.getLanguage()%>')) {
+      if (!isDateOK(beginDate, '<%=resources.getLanguage()%>')) {
           errorMsg+="  - <%=resources.getString("GML.theField")%> '<%=resources.getString("SurveyCreationBeginDate")%>' <%=resources.getString("GML.MustContainsCorrectDate")%>\n";
           errorNb++;
           beginDateOK = false;
@@ -369,12 +369,12 @@ void displayAnswer(int i, String style, MultiSilverpeasBundle resources, List<Co
           }
         }
       }
-   	  
+
       <% if ("SendPollForm".equals(action)) { %>
-      	<view:pdcValidateClassification errorCounter="errorNb" errorMessager="errorMsg"/>
+        <view:pdcValidateClassification errorCounter="errorNb" errorMessager="errorMsg"/>
       <% } %>
-   
-   	  switch(errorNb) {
+
+      switch(errorNb) {
         case 0 :
           callback.call(this);
           break;
@@ -456,124 +456,124 @@ void displayAnswer(int i, String style, MultiSilverpeasBundle resources, List<Co
     %>
     <!--DEBUT CORPS -->
     <form name="pollForm" action="pollCreator.jsp" method="post" enctype="multipart/form-data">
-    	<fieldset id="info" class="skinFieldset">
-			<legend><%=resources.getString("survey.header.fieldset.info") %></legend>
-			<div class="fields">
-				<div class="field" id="nameArea">
-					<label class="txtlibform"><%=resources.getString("GML.name")%></label>
-					<div class="champs">
-						<input type="text" name="title" size="60" maxlength="60" value="<%=WebEncodeHelper.javaStringToHtmlString(title)%>">&nbsp;<img border="0" src="<%=mandatoryField%>" width="5" height="5"/>
-					</div>
-				</div>
-				<div class="field" id="questionArea">
-					<label class="txtlibform"><%=resources.getString("SurveyCreationQuestion")%></label>
-					<div class="champs">
-						<input type="text" name="question" value="<%=WebEncodeHelper.javaStringToHtmlString(question)%>" size="60" maxlength="<%=DBUtil.getTextFieldLength()%>">&nbsp;<img border="0" src="<%=mandatoryField%>" width="5" height="5"/>
-					</div>
-				</div>
-				<div class="field" id="typeArea">
-					<label class="txtlibform"><%=resources.getString("survey.style")%></label>
-					<div class="champs">
-						<% if (!"SendPollForm".equals(action)) {  %>
-						<select id="questionStyle" name="questionStyle">
-			              <option value="null"><%=resources.getString("survey.style")%></option>
-			              <option <%="radio".equals(style) ? "selected=\"selected\"" : ""%> value="radio"><%=resources.getString("survey.radio")%></option>
-			              <option <%="checkbox".equals(style) ? "selected=\"selected\"" : ""%> value="checkbox"><%=resources.getString("survey.checkbox")%></option>
-			              <option <%="list".equals(style) ? "selected=\"selected\"" : ""%> value="list"><%=resources.getString("survey.list")%></option>
-			            </select>
-			            <% } else { %>
-			            	<%=resources.getString("survey."+style)%><input type="hidden" name="questionStyle" value="<%=style%>"/>
-			            <% } %>
-			            &nbsp;<img alt="mandatory" border="0" src="<%=mandatoryField%>" width="5" height="5"/>
-					</div>
-				</div>
-				<%
-				String disabledValue = "";
-				if ("SendPollForm".equals(action)) {
-					disabledValue = "disabled=\"disabled\"";
-				} 
-				%>
-				<div class="field" id="nbAnswersArea">
-					<label class="txtlibform"><%=resources.getString("SurveyCreationNbPossibleAnswer")%></label>
-					<div class="champs">
-						<input type="text" name="nbAnswers" value="<%=nbAnswers%>" size="3" maxlength="2" <%=disabledValue%>>&nbsp;<img border="0" src="<%=mandatoryField%>" width="5" height="5"/>
-					</div>
-				</div>
-				<div class="field" id="suggestionAllowedArea">
-					<label class="txtlibform"><%=resources.getString("SuggestionAllowed")%></label>
-					<div class="champs">
-						<input type="checkbox" name="suggestion" <%=suggestionCheck%> <%=disabledValue%>/>
-					</div>
-				</div>
-				<div class="field" id="anonymousArea">
-					<%
-				        //Mode anonyme -> force les votes à être tous anonymes
-				        String anonymousDisabled = "";
-				        if(surveyScc.isAnonymousModeEnabled()) {
-				          anonymousCheck = "checked=\"checked\"";
-				          anonymousDisabled = "disabled=\"disabled\"";
-				        }
-					%>
-					<label class="txtlibform"><%=resources.getString("survey.pollAnonymous")%></label>
-					<div class="champs">
-						<input type="checkbox" name="anonymous" <%=anonymousCheck%> <%=disabledValue%> <%=anonymousDisabled%>/>
-					</div>
-				</div>
-				<input type="hidden" name="Action" value="<%=nextAction%>"/>
-            	<input type="hidden" name="SuggestionAllowed" value="0"/>
-	            <input type="hidden" name="AnonymousAllowed" value="0"/>
-			</div>
-		</fieldset>
-		
-		<fieldset id="dates" class="skinFieldset">
-				<legend><%=resources.getString("survey.header.fieldset.period") %></legend>
-				<div class="fields">
-					<div class="field" id="beginArea">
-						<label for="beginDate" class="txtlibform"><%=resources.getString("SurveyCreationBeginDate")%></label>
-						<div class="champs">
-							<input type="text" class="dateToPick" name="beginDate" size="12" value="<%=beginDate%>" maxlength="<%=DBUtil.getDateFieldLength()%>"/>
-						</div>
-					</div>
-					<div class="field" id="endArea">
-						<label for="beginDate" class="txtlibform"><%=resources.getString("SurveyCreationEndDate")%></label>
-						<div class="champs">
-							<input type="text" class="dateToPick" name="endDate" size="12" value="<%=endDate%>" maxlength="<%=DBUtil.getDateFieldLength()%>"/>
-						</div>
-					</div>
-				</div>
-		</fieldset>
-		
-		<% if ("SendPollForm".equals(action)) { %>
-		
-		<fieldset id="answers" class="skinFieldset">
-				<legend><%=resources.getString("survey.header.fieldset.answers") %></legend>
-				<div class="fields">
-				<%
-					nb = Integer.parseInt(nbAnswers);
-		  			List<ComponentInstLight> galleries = surveyScc.getGalleries();
-		  			for (int i = 0; i < nb; i++) {
-		    			displayAnswer(i, style, resources, galleries, out);
-		  			}
-		  		%>
-		  			<% if (!"0".equals(suggestion)) { %>
-					<div class="field" id="otherAnswerArea">
-						<label for="beginDate" class="txtlibform"><%=resources.getString("OtherAnswer")%></label>
-						<div class="champs">
-							<input type="text" name="suggestionLabel" value="<%=resources.getString("SurveyCreationDefaultSuggestionLabel")%>" size="60" maxlength="50"/>
-						</div>
-					</div>
-					<% } %>
-				</div>
-		</fieldset>
-		
-		<input type="hidden" name="Positions" />
-      	<view:pdcNewContentClassification componentId="<%=componentId%>" />
-		
-		<% } %>
+      <fieldset id="info" class="skinFieldset">
+      <legend><%=resources.getString("survey.header.fieldset.info") %></legend>
+      <div class="fields">
+        <div class="field" id="nameArea">
+          <label class="txtlibform"><%=resources.getString("GML.name")%></label>
+          <div class="champs">
+            <input type="text" name="title" size="60" maxlength="60" value="<%=WebEncodeHelper.javaStringToHtmlString(title)%>">&nbsp;<img border="0" src="<%=mandatoryField%>" width="5" height="5"/>
+          </div>
+        </div>
+        <div class="field" id="questionArea">
+          <label class="txtlibform"><%=resources.getString("SurveyCreationQuestion")%></label>
+          <div class="champs">
+            <input type="text" name="question" value="<%=WebEncodeHelper.javaStringToHtmlString(question)%>" size="60" maxlength="<%=DBUtil.getTextFieldLength()%>">&nbsp;<img border="0" src="<%=mandatoryField%>" width="5" height="5"/>
+          </div>
+        </div>
+        <div class="field" id="typeArea">
+          <label class="txtlibform"><%=resources.getString("survey.style")%></label>
+          <div class="champs">
+            <% if (!"SendPollForm".equals(action)) {  %>
+            <select id="questionStyle" name="questionStyle">
+                    <option value="null"><%=resources.getString("survey.style")%></option>
+                    <option <%="radio".equals(style) ? "selected=\"selected\"" : ""%> value="radio"><%=resources.getString("survey.radio")%></option>
+                    <option <%="checkbox".equals(style) ? "selected=\"selected\"" : ""%> value="checkbox"><%=resources.getString("survey.checkbox")%></option>
+                    <option <%="list".equals(style) ? "selected=\"selected\"" : ""%> value="list"><%=resources.getString("survey.list")%></option>
+                  </select>
+                  <% } else { %>
+                    <%=resources.getString("survey."+style)%><input type="hidden" name="questionStyle" value="<%=style%>"/>
+                  <% } %>
+                  &nbsp;<img alt="mandatory" border="0" src="<%=mandatoryField%>" width="5" height="5"/>
+          </div>
+        </div>
+        <%
+        String disabledValue = "";
+        if ("SendPollForm".equals(action)) {
+          disabledValue = "disabled=\"disabled\"";
+        } 
+        %>
+        <div class="field" id="nbAnswersArea">
+          <label class="txtlibform"><%=resources.getString("SurveyCreationNbPossibleAnswer")%></label>
+          <div class="champs">
+            <input type="text" name="nbAnswers" value="<%=nbAnswers%>" size="3" maxlength="2" <%=disabledValue%>>&nbsp;<img border="0" src="<%=mandatoryField%>" width="5" height="5"/>
+          </div>
+        </div>
+        <div class="field" id="suggestionAllowedArea">
+          <label class="txtlibform"><%=resources.getString("SuggestionAllowed")%></label>
+          <div class="champs">
+            <input type="checkbox" name="suggestion" <%=suggestionCheck%> <%=disabledValue%>/>
+          </div>
+        </div>
+        <div class="field" id="anonymousArea">
+          <%
+                //Mode anonyme -> force les votes à être tous anonymes
+                String anonymousDisabled = "";
+                if(surveyScc.isAnonymousModeEnabled()) {
+                  anonymousCheck = "checked=\"checked\"";
+                  anonymousDisabled = "disabled=\"disabled\"";
+                }
+          %>
+          <label class="txtlibform"><%=resources.getString("survey.pollAnonymous")%></label>
+          <div class="champs">
+            <input type="checkbox" name="anonymous" <%=anonymousCheck%> <%=disabledValue%> <%=anonymousDisabled%>/>
+          </div>
+        </div>
+        <input type="hidden" name="Action" value="<%=nextAction%>"/>
+              <input type="hidden" name="SuggestionAllowed" value="0"/>
+              <input type="hidden" name="AnonymousAllowed" value="0"/>
+      </div>
+    </fieldset>
+    
+    <fieldset id="dates" class="skinFieldset">
+        <legend><%=resources.getString("survey.header.fieldset.period") %></legend>
+        <div class="fields">
+          <div class="field" id="beginArea">
+            <label for="beginDate" class="txtlibform"><%=resources.getString("SurveyCreationBeginDate")%></label>
+            <div class="champs">
+              <input type="text" class="dateToPick" name="beginDate" size="12" value="<%=beginDate%>" maxlength="<%=DBUtil.getDateFieldLength()%>"/>
+            </div>
+          </div>
+          <div class="field" id="endArea">
+            <label for="beginDate" class="txtlibform"><%=resources.getString("SurveyCreationEndDate")%></label>
+            <div class="champs">
+              <input type="text" class="dateToPick" name="endDate" size="12" value="<%=endDate%>" maxlength="<%=DBUtil.getDateFieldLength()%>"/>
+            </div>
+          </div>
+        </div>
+    </fieldset>
+    
+    <% if ("SendPollForm".equals(action)) { %>
+    
+    <fieldset id="answers" class="skinFieldset">
+        <legend><%=resources.getString("survey.header.fieldset.answers") %></legend>
+        <div class="fields">
+        <%
+          nb = Integer.parseInt(nbAnswers);
+            List<ComponentInstLight> galleries = surveyScc.getGalleries();
+            for (int i = 0; i < nb; i++) {
+              displayAnswer(i, style, resources, galleries, out);
+            }
+          %>
+            <% if (!"0".equals(suggestion)) { %>
+          <div class="field" id="otherAnswerArea">
+            <label for="beginDate" class="txtlibform"><%=resources.getString("OtherAnswer")%></label>
+            <div class="champs">
+              <input type="text" name="suggestionLabel" value="<%=resources.getString("SurveyCreationDefaultSuggestionLabel")%>" size="60" maxlength="50"/>
+            </div>
+          </div>
+          <% } %>
+        </div>
+    </fieldset>
+    
+    <input type="hidden" name="Positions" />
+        <view:pdcNewContentClassification componentId="<%=componentId%>" />
+    
+    <% } %>
 
-	<div class="legend">
-		<img src="<%=mandatoryField%>" width="5" height="5"/> : <%=resources.getString("GML.requiredField")%>
-	</div>
+  <div class="legend">
+    <img src="<%=mandatoryField%>" width="5" height="5"/> : <%=resources.getString("GML.requiredField")%>
+  </div>
     </form>
 
     <!-- FIN CORPS -->
