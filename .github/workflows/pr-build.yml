@@ -15,6 +15,10 @@
 # The CI scripts are the ones of Silverpeas-Core (.github/ci), at the ref CI_SCRIPTS_REF. The
 # secret SILVERPEAS_CI_TOKEN, a token with the actions:read permission on Silverpeas-Core, is used
 # to fetch its artifacts, the token of the workflow otherwise.
+#
+# The code is then analysed by SonarCloud, the pull request failing if its quality gate isn't
+# passed. The analysis requires the secret SONAR_TOKEN, a token of the SonarCloud organization
+# silverpeas; without it (pull requests coming from a fork), the analysis is skipped.
 name: PR build
 
 on:
@@ -100,6 +104,9 @@ jobs:
       CORE_VERSION: ${{ needs.upstream.outputs.core-version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # the whole history is required by SonarCloud to detect the new code
+          fetch-depth: 0
 
       - name: Get the CI scripts
         uses: actions/checkout@v4
@@ -165,6 +172,7 @@ jobs:
         run: '"$CI/pack-maven-artifacts.sh" "$VERSION" maven-artifacts.tar.gz'
 
       - name: Publish the artifacts for the dependent projects
+        id: publish
         if: env.VERSION != ''
         uses: actions/upload-artifact@v4
         with:
@@ -172,6 +180,22 @@ jobs:
           path: maven-artifacts.tar.gz
           retention-days: 14
           compression-level: 0
+
+      - name: Quality analysis with SonarCloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [[ -z $SONAR_TOKEN ]]; then
+            echo "::notice::No SONAR_TOKEN (pull request from a fork?): the quality analysis is skipped"
+            exit 0
+          fi
+          # the workspace isn't owned by root, the user running the job
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          mvn org.sonarsource.scanner.maven:sonar-maven-plugin:5.9.0.7382:sonar \
+            -Dsonar.projectKey=Silverpeas_Silverpeas-Components \
+            -Dsonar.organization=silverpeas \
+            -Dsonar.qualitygate.wait=true \
+            -Dsonar.qualitygate.timeout=1800
 
       - name: Keep the artifacts of the pull request out of the cache
         if: always() && env.VERSION != ''
