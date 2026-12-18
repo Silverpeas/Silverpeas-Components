@@ -36,7 +36,7 @@ defaults:
     shell: bash
 
 env:
-  CI_SCRIPTS_REF: master
+  CI_SCRIPTS_REF: feature-github-pr-build
   AUTODEPLOY_JOB: Silverpeas_Master_AutoDeploy
   CI: .ci/.github/ci
 
