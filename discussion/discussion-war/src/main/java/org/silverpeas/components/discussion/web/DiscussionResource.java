@@ -1,0 +1,315 @@
+/*
+ * Copyright (C) 2000 - 2026 Silverpeas
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, either version 3 of the
+ * License, or (at your option) any later version.
+ *
+ * As a special exception to the terms and conditions of version 3.0 of
+ * the GPL, you may redistribute this Program in connection with Free/Libre
+ * Open Source Software ("FLOSS") applications as described in Silverpeas's
+ * FLOSS exception. You should have received a copy of the text describing
+ * the FLOSS exception, and it is also available here:
+ * "http://www.silverpeas.org/docs/core/legal/floss_exception.html"
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package org.silverpeas.components.discussion.web;
+
+import jakarta.inject.Inject;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.ws.rs.*;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+import java.util.List;
+import java.util.function.Supplier;
+import org.silverpeas.components.discussion.model.DiscussionMessage;
+import org.silverpeas.components.discussion.search.DiscussionSearchService;
+import org.silverpeas.components.discussion.service.ConversationService;
+import org.silverpeas.components.discussion.service.DiscussionChannelService;
+import org.silverpeas.components.discussion.service.DiscussionFile;
+import org.silverpeas.components.discussion.service.DiscussionImage;
+import org.silverpeas.components.discussion.service.DiscussionMentionService;
+import org.silverpeas.components.discussion.service.DiscussionUploadSettings;
+import org.silverpeas.components.discussion.service.LikeState;
+import org.silverpeas.components.discussion.service.MentionCandidate;
+import org.silverpeas.components.discussion.service.MessagePage;
+import org.silverpeas.core.admin.user.model.SilverpeasRole;
+import org.silverpeas.core.annotation.WebService;
+import org.silverpeas.core.web.rs.RESTWebService;
+import org.silverpeas.core.web.rs.annotation.Authorized;
+
+@WebService
+@Authorized
+@Path(DiscussionResource.PATH + "/{componentId:discussion[0-9]+}")
+@Produces(MediaType.APPLICATION_JSON)
+public class DiscussionResource extends RESTWebService {
+  static final String PATH = "discussion";
+
+  @PathParam("componentId")
+  private String componentId;
+  @Inject
+  private DiscussionChannelService channels;
+  @Inject
+  private ConversationService conversations;
+  @Inject
+  private DiscussionSearchService searchService;
+  @Inject
+  private DiscussionParticipantService participants;
+  @Inject
+  private DiscussionMentionService mentions;
+  @Inject
+  private DiscussionUploadSettings uploadSettings;
+
+  @Override
+  public String getComponentId() {
+    return componentId;
+  }
+
+  @Override
+  protected String getResourceBasePath() {
+    return PATH;
+  }
+
+  public record Channel(String id, String conversationId, String name, String description,
+                        boolean archived, long unread, long mentions) { }
+
+  public record Message(String id, String conversationId, String creatorId, long createdAt,
+                        long version, long sequence, String body, boolean deleted,
+                        String threadRootId, boolean pinned) {
+    static Message from(DiscussionMessage message) {
+      return new Message(message.getId(), message.getConversationId(), message.getCreatorId(),
+          message.getCreationDate().getTime(), message.getVersion(), message.getSequenceNumber(),
+          message.isDeleted() ? null : message.getBody(), message.isDeleted(),
+          message.getThreadRootId(), message.isPinned());
+    }
+  }
+
+  public record Entry(Message message, boolean unread, long replies, long unreadReplies,
+                      LikeState likes, List<DiscussionFile> files, List<DiscussionImage> images) { }
+
+  public record Page(List<Entry> messages, long nextBefore, boolean hasMore, long lastSequence,
+                     long unreadCount, long syncSequence) { }
+
+  public record Results(List<Message> messages, int total, int nextOffset, boolean hasMore) { }
+  public record Text(String body) { }
+  public record Edit(String body, Long version) { }
+  public record Read(Long sequence) { }
+  public record Reaction(Boolean liked) { }
+
+  @GET
+  @Path("channels")
+  public List<Channel> listChannels() {
+    return execute(() -> channels.list(componentId).stream().map(item -> {
+      var channel = item.conversation();
+      return new Channel(channel.getScopeKey(), channel.getId(), channel.getChannelName(),
+          channel.getChannelDescription(), channel.isArchived(), item.unread(), item.mentions());
+    }).toList());
+  }
+
+  @GET
+  @Path("channels/{channel}/messages")
+  public Page history(@PathParam("channel") String channel, @QueryParam("before") Long before,
+      @DefaultValue("30") @QueryParam("limit") int limit) {
+    return inChannel(channel, () -> page(conversations.history(componentId,
+        before == null ? Long.MAX_VALUE : before, limit)));
+  }
+
+  @GET
+  @Path("channels/{channel}/updates")
+  public Page updates(@PathParam("channel") String channel, @QueryParam("after") long after,
+      @QueryParam("id") List<String> ids) {
+    return inChannel(channel, () -> page(conversations.updates(componentId, after, ids)));
+  }
+
+  @POST
+  @Path("channels/{channel}/messages")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public void publish(@PathParam("channel") String channel, Text text) {
+    inChannel(channel, () -> {
+      conversations.publish(componentId, required(required(text).body()));
+      return null;
+    });
+  }
+
+  @POST
+  @Path("channels/{channel}/messages")
+  @Consumes(MediaType.MULTIPART_FORM_DATA)
+  public void publishMultipart(@PathParam("channel") String channel) {
+    inChannel(channel, () -> postMultipart(null));
+  }
+
+  @POST
+  @Path("messages/{id}/replies")
+  @Consumes(MediaType.MULTIPART_FORM_DATA)
+  public void replyMultipart(@PathParam("id") String id) {
+    forMessage(id, () -> postMultipart(id));
+  }
+
+  private Void postMultipart(String rootId) {
+    var request = getHttpRequest();
+    var parts = request.getFileItems();
+    if (parts.stream().anyMatch(part -> !part.isFormField()
+        && !"files".equals(part.getFieldName()) && !"images".equals(part.getFieldName()))) {
+      throw new BadRequestException();
+    }
+    var uploads = MessageUploads.read(parts, uploadSettings.forInstance(componentId));
+    var body = request.getParameter("body");
+    if (body == null) {
+      body = "";
+    }
+    if (body.isBlank() && uploads.images().isEmpty() && uploads.files().isEmpty()) {
+      throw new BadRequestException();
+    }
+    if (rootId == null) {
+      conversations.publish(componentId, body, uploads.images(), uploads.files());
+    } else {
+      conversations.reply(componentId, rootId, body, uploads.images(), uploads.files());
+    }
+    return null;
+  }
+
+  @PUT
+  @Path("messages/{id}")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public void edit(@PathParam("id") String id, Edit edit) {
+    forMessage(id, () -> {
+      conversations.edit(componentId, id, required(required(edit).version()), required(edit.body()));
+      return null;
+    });
+  }
+
+  @DELETE
+  @Path("messages/{id}")
+  public void delete(@PathParam("id") String id, @QueryParam("version") Long version) {
+    forMessage(id, () -> {
+      conversations.delete(componentId, id, required(version));
+      return null;
+    });
+  }
+
+  @GET
+  @Path("messages/{id}/replies")
+  public Page replies(@PathParam("id") String id, @QueryParam("before") Long before,
+      @DefaultValue("30") @QueryParam("limit") int limit) {
+    return forMessage(id, () -> page(conversations.threadHistory(componentId, id,
+        before == null ? Long.MAX_VALUE : before, limit)));
+  }
+
+  @POST
+  @Path("messages/{id}/replies")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public void reply(@PathParam("id") String id, Text text) {
+    forMessage(id, () -> {
+      conversations.reply(componentId, id, required(required(text).body()), List.of(), List.of());
+      return null;
+    });
+  }
+
+  @POST
+  @Path("messages/{id}/like")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public LikeState like(@PathParam("id") String id, Reaction reaction) {
+    return forMessage(id, () -> conversations.setLike(componentId, id,
+        required(required(reaction).liked())));
+  }
+
+  @POST
+  @Path("channels/{channel}/read")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public void read(@PathParam("channel") String channel, Read read) {
+    inChannel(channel, () -> {
+      long sequence = required(required(read).sequence());
+      if (sequence < 0) {
+        throw new BadRequestException();
+      }
+      conversations.markRead(componentId, sequence);
+      return null;
+    });
+  }
+
+  @GET
+  @Path("channels/{channel}/participants")
+  public List<DiscussionParticipant> participants(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> participants.list(componentId));
+  }
+
+  @GET
+  @Path("channels/{channel}/mentions")
+  public List<MentionCandidate> mentions(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> mentions.candidates(componentId));
+  }
+
+  @GET
+  @Path("search")
+  public Results search(@QueryParam("q") String query, @QueryParam("offset") int offset,
+      @QueryParam("channel") String channel) {
+    return execute(() -> {
+      if (channel != null) {
+        channels.select(componentId, channel);
+      }
+      var results = searchService.search(componentId, query, offset, channel == null);
+      return new Results(results.messages().stream().map(Message::from).toList(),
+          results.total(), results.getNextOffset(), results.isHasMore());
+    });
+  }
+
+  private Page page(MessagePage page) {
+    if (page.messages().isEmpty()) {
+      return new Page(List.of(), page.nextBefore(), page.hasMore(), page.lastSequence(),
+          page.unreadCount(), page.syncSequence());
+    }
+    var ids = page.messages().stream().filter(m -> !m.isDeleted()).map(DiscussionMessage::getId)
+        .toList();
+    var likes = conversations.likeStates(componentId, ids);
+    var files = conversations.files(componentId, ids);
+    var images = conversations.images(componentId, ids);
+    var entries = page.messages().stream().map(m -> new Entry(Message.from(m), m.isUnread(),
+        m.getReplyCount(), m.getUnreadReplyCount(), likes.getOrDefault(m.getId(), new LikeState(0, false)),
+        files.getOrDefault(m.getId(), List.of()), images.getOrDefault(m.getId(), List.of()))).toList();
+    return new Page(entries, page.nextBefore(), page.hasMore(), page.lastSequence(),
+        page.unreadCount(), page.syncSequence());
+  }
+
+  private <T> T inChannel(String channel, Supplier<T> action) {
+    return execute(() -> {
+      channels.select(componentId, channel);
+      return action.get();
+    });
+  }
+
+  private <T> T forMessage(String id, Supplier<T> action) {
+    return execute(() -> {
+      channels.selectMessage(componentId, id);
+      return action.get();
+    });
+  }
+
+  private <T> T execute(Supplier<T> action) {
+    return process(() -> {
+      try {
+        return action.get();
+      } catch (SecurityException e) {
+        throw new ForbiddenException(e);
+      } catch (IllegalArgumentException e) {
+        throw new BadRequestException(e);
+      } catch (OptimisticLockException e) {
+        throw new WebApplicationException(e, Response.Status.CONFLICT);
+      }
+    }).lowestAccessRole(SilverpeasRole.WRITER).execute();
+  }
+
+  private static <T> T required(T value) {
+    if (value == null) {
+      throw new BadRequestException();
+    }
+    return value;
+  }
+}

@@ -34,6 +34,7 @@ import jakarta.ws.rs.WebApplicationException;
 import org.silverpeas.components.discussion.service.ConversationService;
 import org.silverpeas.components.discussion.service.DiscussionMentionService;
 import org.silverpeas.components.discussion.web.DiscussionInstanceInfoService;
+import org.silverpeas.components.discussion.web.MessageUploads;
 import org.silverpeas.components.discussion.web.DiscussionParticipantService;
 import org.silverpeas.components.discussion.web.DiscussionPublicationService;
 import org.silverpeas.core.admin.user.model.SilverpeasRole;
@@ -487,25 +488,10 @@ public class DiscussionWebController extends
     });
   }
 
-  private record MessageUploads(
-      java.util.List<org.silverpeas.components.discussion.service.DiscussionImageUpload> images,
-      java.util.List<org.silverpeas.components.discussion.service.DiscussionFileUpload> files) { }
-
   private MessageUploads uploads(DiscussionWebRequestContext context) {
     var request = context.getRequest();
-    var items = org.silverpeas.core.util.file.FileUploadUtil.isRequestMultipart(request)
-        ? request.getFileItems().stream().filter(file -> !file.isFormField()
-            && (file.getSize() > 0 || file.getFileName() != null && !file.getFileName().isBlank())).toList()
-        : java.util.List.<org.silverpeas.core.util.file.FileItem>of();
-    var images = items.stream().filter(file -> "images".equals(file.getFieldName())).toList();
-    var files = items.stream().filter(file -> "files".equals(file.getFieldName())).toList();
-    var limits = uploadSettings().forInstance(context.getComponentInstanceId());
-    if (images.size() > limits.getMaxImages() || files.size() > limits.getMaxFiles()) {
-      throw new IllegalArgumentException("Too many attachments");
-    }
-    return new MessageUploads(
-        images.stream().map(file -> org.silverpeas.components.discussion.service.DiscussionImageUpload.read(file, limits.getImageBytes())).toList(),
-        files.stream().map(file -> org.silverpeas.components.discussion.service.DiscussionFileUpload.read(file, limits.getFileBytes())).toList());
+    return MessageUploads.read(org.silverpeas.core.util.file.FileUploadUtil.isRequestMultipart(request)
+        ? request.getFileItems() : List.of(), uploadSettings().forInstance(context.getComponentInstanceId()));
   }
 
   @POST
