@@ -30,14 +30,26 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.function.Supplier;
+import org.silverpeas.components.discussion.DiscussionSettings;
 import org.silverpeas.components.discussion.model.DiscussionMessage;
 import org.silverpeas.components.discussion.search.DiscussionSearchService;
 import org.silverpeas.components.discussion.service.ConversationService;
 import org.silverpeas.components.discussion.service.DiscussionChannelService;
+import org.silverpeas.components.discussion.service.DiscussionEventInput;
+import org.silverpeas.components.discussion.service.DiscussionEventOptions;
+import org.silverpeas.components.discussion.service.DiscussionEventService;
 import org.silverpeas.components.discussion.service.DiscussionFile;
 import org.silverpeas.components.discussion.service.DiscussionImage;
 import org.silverpeas.components.discussion.service.DiscussionMentionService;
 import org.silverpeas.components.discussion.service.DiscussionUploadSettings;
+import org.silverpeas.components.discussion.service.DiscussionTypingService;
+import org.silverpeas.components.discussion.service.DiscussionVisioService;
+import org.silverpeas.components.discussion.service.DiscussionVoteService;
+import org.silverpeas.components.discussion.service.DiscussionIdeaService;
+import org.silverpeas.components.discussion.service.DiscussionNotificationSettings;
+import org.silverpeas.core.notification.user.client.NotificationManagerSettings;
+import org.silverpeas.core.web.rs.UserPrivilegeValidation;
+import org.silverpeas.core.web.token.SilverpeasWebTokenService;
 import org.silverpeas.components.discussion.service.LikeState;
 import org.silverpeas.components.discussion.service.MentionCandidate;
 import org.silverpeas.components.discussion.service.MessagePage;
@@ -64,9 +76,23 @@ public class DiscussionResource extends RESTWebService {
   @Inject
   private DiscussionParticipantService participants;
   @Inject
+  private DiscussionPublicationService publications;
+  @Inject
   private DiscussionMentionService mentions;
   @Inject
   private DiscussionUploadSettings uploadSettings;
+  @Inject
+  private DiscussionTypingService typingService;
+  @Inject
+  private DiscussionVisioService visio;
+  @Inject
+  private DiscussionEventService events;
+  @Inject
+  private DiscussionVoteService votes;
+  @Inject
+  private DiscussionIdeaService ideas;
+  @Inject
+  private DiscussionNotificationSettings notifications;
 
   @Override
   public String getComponentId() {
@@ -96,7 +122,7 @@ public class DiscussionResource extends RESTWebService {
                       LikeState likes, List<DiscussionFile> files, List<DiscussionImage> images) { }
 
   public record Page(List<Entry> messages, long nextBefore, boolean hasMore, long lastSequence,
-                     long unreadCount, long syncSequence) { }
+                     long unreadCount, long syncSequence, boolean manager, int readVisibilityMs) { }
 
   public record Results(List<Message> messages, int total, int nextOffset, boolean hasMore) { }
   public record Text(String body) { }
@@ -122,11 +148,139 @@ public class DiscussionResource extends RESTWebService {
         before == null ? Long.MAX_VALUE : before, limit)));
   }
 
+  public record Pin(String id, String author, String excerpt) { }
+
+  @GET
+  @Path("messages/{id}/channel")
+  public Channel messageChannel(@PathParam("id") String id) {
+    return execute(() -> {
+      var channel = channels.selectMessage(componentId, id);
+      return new Channel(channel.getScopeKey(), channel.getId(), channel.getChannelName(),
+          channel.getChannelDescription(), channel.isArchived(), 0, 0);
+    });
+  }
+
+  public record Preferences(String mode, Boolean desktop) { }
+
+  @GET
+  @Path("channels/{channel}/notifications")
+  public Preferences preferences(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> new Preferences(channels.notificationMode(componentId),
+        notifications.current(componentId).enabled()));
+  }
+
+  @PUT
+  @Path("channels/{channel}/notifications")
+  @Consumes(MediaType.APPLICATION_JSON)
+  @jakarta.transaction.Transactional
+  public void preferences(@PathParam("channel") String channel, Preferences preferences) {
+    inChannel(channel, () -> {
+      String mode = required(required(preferences).mode());
+      if (!java.util.Set.of("ALL", "MENTIONS", "NONE").contains(mode)) {
+        throw new BadRequestException();
+      }
+      channels.notifications(componentId, mode);
+      if (preferences.desktop() != null) {
+        notifications.save(componentId, preferences.desktop());
+      }
+      return null;
+    });
+  }
+
+  @GET
+  @Path("channels/{channel}/pins")
+  public List<Pin> pins(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> conversations.pinnedMessages(componentId).stream()
+        .map(pin -> new Pin(pin.id(), pin.author(), pin.excerpt())).toList());
+  }
+
+  @GET
+  @Path("channels/{channel}/messages/{id}/context")
+  public Page context(@PathParam("channel") String channel, @PathParam("id") String id) {
+    return inChannel(channel, () -> {
+      var history = conversations.historyAround(componentId, id);
+      if (history.messages().isEmpty() || !id.equals(history.messages().getFirst().getId())
+          || history.messages().getFirst().isDeleted()) {
+        throw new jakarta.ws.rs.NotFoundException();
+      }
+      return page(history);
+    });
+  }
+
   @GET
   @Path("channels/{channel}/updates")
   public Page updates(@PathParam("channel") String channel, @QueryParam("after") long after,
       @QueryParam("id") List<String> ids) {
     return inChannel(channel, () -> page(conversations.updates(componentId, after, ids)));
+  }
+
+  @GET
+  @Path("channels/{channel}/ideas")
+  public List<DiscussionIdeaService.Choice> ideaOptions(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> ideas.options(componentId, null,
+        getUserPreferences().getLanguage()).boxes());
+  }
+
+  @POST
+  @Path("channels/{channel}/ideas")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public DiscussionIdeaService.Created createIdea(@PathParam("channel") String channel,
+      IdeaRequest idea) {
+    return inChannel(channel, () -> ideas.create(componentId,
+        required(idea).threadRootId(), idea.input()));
+  }
+
+  @GET
+  @Path("channels/{channel}/votes")
+  public List<DiscussionVoteService.Choice> voteOptions(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> votes.options(componentId, getUserPreferences().getLanguage()));
+  }
+
+  @POST
+  @Path("channels/{channel}/votes")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public DiscussionVoteService.Created createVote(@PathParam("channel") String channel, VoteRequest vote) {
+    return inChannel(channel, () -> votes.create(componentId, required(vote).threadRootId(), vote.input()));
+  }
+
+  public record EventRequest(String calendarId, String title, String description,
+      String start, String end, String threadRootId) { }
+
+  @GET
+  @Path("channels/{channel}/events")
+  public DiscussionEventOptions eventOptions(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> events.options(componentId, getUserPreferences().getZoneId(),
+        getUserPreferences().getLanguage()));
+  }
+
+  @POST
+  @Path("channels/{channel}/events")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public DiscussionEventService.CreatedEvent createEvent(@PathParam("channel") String channel,
+      EventRequest event) {
+    return inChannel(channel, () -> {
+      required(event);
+      var input = new DiscussionEventInput(event.calendarId(), event.title(), event.description(),
+          new DiscussionEventInput.Timing(event.start(), event.end()));
+      return events.create(componentId, event.threadRootId(), input, getUserPreferences().getZoneId());
+    });
+  }
+
+  public record MeetingRequest(String title, String threadRootId) { }
+
+  @GET
+  @Path("channels/{channel}/visio")
+  public DiscussionVisioService.Options visioOptions(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> visio.options(componentId));
+  }
+
+  @POST
+  @Path("channels/{channel}/visio")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public DiscussionVisioService.Meeting createVisio(@PathParam("channel") String channel,
+      MeetingRequest meeting) {
+    return inChannel(channel, () -> visio.create(componentId, required(meeting).threadRootId(),
+        required(meeting.title())));
   }
 
   @POST
@@ -221,6 +375,63 @@ public class DiscussionResource extends RESTWebService {
         required(required(reaction).liked())));
   }
 
+  @GET
+  @Path("messages/{id}/updates")
+  public Page threadUpdates(@PathParam("id") String id, @QueryParam("after") long after,
+      @QueryParam("id") List<String> ids) {
+    return forMessage(id, () -> page(conversations.threadUpdates(componentId, id, after, ids)));
+  }
+
+  // The mobile REST session may differ from the browser HTTP session.
+  private String authenticatedSession() {
+    String session = getSilverpeasContext().getResponse().getHeader(UserPrivilegeValidation.HTTP_SESSIONKEY);
+    if (session == null || session.isBlank()) {
+      throw new ForbiddenException();
+    }
+    return session;
+  }
+
+  @POST
+  @Path("live-token")
+  public Response liveToken() {
+    return execute(() -> {
+      if (!NotificationManagerSettings.isSseEnabled()) {
+        throw new NotFoundException();
+      }
+      var token = SilverpeasWebTokenService.get().generateFor(authenticatedSession());
+      return Response.ok(java.util.Map.of("token", token.getValue()))
+          .header("Cache-Control", "no-store").build();
+    });
+  }
+
+  @POST
+  @Path("channels/{channel}/typing")
+  public void typing(@PathParam("channel") String channel, @QueryParam("tab") String tab,
+      @QueryParam("threadRootId") @DefaultValue("") String root, @QueryParam("active") String active) {
+    inChannel(channel, () -> {
+      if (tab == null || !tab.matches("[A-Za-z0-9_-]{1,64}") ||
+          root == null || !root.matches("[a-zA-Z0-9-]{0,40}") ||
+          !("true".equals(active) || "false".equals(active))) {
+        throw new BadRequestException();
+      }
+      typingService.typing(componentId, authenticatedSession() + ":" + tab, Boolean.parseBoolean(active), root);
+      return null;
+    });
+  }
+
+  @POST
+  @Path("channels/{channel}/visible")
+  @Consumes(MediaType.APPLICATION_JSON)
+  public void visible(@PathParam("channel") String channel, List<String> ids) {
+    inChannel(channel, () -> {
+      if (required(ids).isEmpty() || ids.size() > 100 || ids.stream().anyMatch(id -> id == null || id.isBlank())) {
+        throw new BadRequestException();
+      }
+      conversations.markVisible(componentId, ids);
+      return null;
+    });
+  }
+
   @POST
   @Path("channels/{channel}/read")
   @Consumes(MediaType.APPLICATION_JSON)
@@ -233,6 +444,18 @@ public class DiscussionResource extends RESTWebService {
       conversations.markRead(componentId, sequence);
       return null;
     });
+  }
+
+  @GET
+  @Path("channels/{channel}/publications")
+  public List<DiscussionPublication> publications(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> publications.list(componentId, getLanguage()));
+  }
+
+  @GET
+  @Path("channels/{channel}/files")
+  public List<DiscussionFile> sharedFiles(@PathParam("channel") String channel) {
+    return inChannel(channel, () -> conversations.sharedFiles(componentId));
   }
 
   @GET
@@ -262,9 +485,10 @@ public class DiscussionResource extends RESTWebService {
   }
 
   private Page page(MessagePage page) {
+    boolean manager = getHighestUserRole() == SilverpeasRole.ADMIN;
     if (page.messages().isEmpty()) {
       return new Page(List.of(), page.nextBefore(), page.hasMore(), page.lastSequence(),
-          page.unreadCount(), page.syncSequence());
+          page.unreadCount(), page.syncSequence(), manager, DiscussionSettings.READ_VISIBILITY_MS.value());
     }
     var ids = page.messages().stream().filter(m -> !m.isDeleted()).map(DiscussionMessage::getId)
         .toList();
@@ -275,7 +499,7 @@ public class DiscussionResource extends RESTWebService {
         m.getReplyCount(), m.getUnreadReplyCount(), likes.getOrDefault(m.getId(), new LikeState(0, false)),
         files.getOrDefault(m.getId(), List.of()), images.getOrDefault(m.getId(), List.of()))).toList();
     return new Page(entries, page.nextBefore(), page.hasMore(), page.lastSequence(),
-        page.unreadCount(), page.syncSequence());
+        page.unreadCount(), page.syncSequence(), manager, DiscussionSettings.READ_VISIBILITY_MS.value());
   }
 
   private <T> T inChannel(String channel, Supplier<T> action) {

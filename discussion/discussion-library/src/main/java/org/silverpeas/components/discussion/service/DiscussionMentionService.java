@@ -66,7 +66,7 @@ public class DiscussionMentionService {
   public List<MentionCandidate> candidates(String instanceId) {
     access.require(instanceId, SilverpeasRole.WRITER);
     return allowedUsers(instanceId).values().stream()
-        .map(user -> new MentionCandidate(user.getId(), user.getDisplayedName()))
+        .map(user -> new MentionCandidate(user.getId(), user.getDisplayedName(), user.getSmallAvatar()))
         .sorted(Comparator.comparing(MentionCandidate::name, String.CASE_INSENSITIVE_ORDER))
         .toList();
   }

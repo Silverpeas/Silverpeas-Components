@@ -43,6 +43,12 @@ import org.silverpeas.components.discussion.search.DiscussionSearchService;
 import org.silverpeas.components.discussion.service.ConversationService;
 import org.silverpeas.components.discussion.service.DiscussionChannelService;
 import org.silverpeas.components.discussion.service.MessagePage;
+import org.silverpeas.components.discussion.service.DiscussionEventService;
+import org.silverpeas.components.discussion.service.DiscussionVoteService;
+import org.silverpeas.components.discussion.service.DiscussionVotePlanner;
+import org.silverpeas.core.admin.service.OrganizationController;
+import org.silverpeas.core.admin.component.model.ComponentInstLight;
+import org.silverpeas.core.personalization.UserPreferences;
 import org.silverpeas.core.admin.user.model.SilverpeasRole;
 import org.silverpeas.core.test.unit.extention.JEETestContext;
 import org.silverpeas.core.util.JSONCodec;
@@ -76,9 +82,13 @@ class DiscussionResourceTest {
   }
 
   private void inject(String name, Object value) throws Exception {
+    inject(resource, name, value);
+  }
+
+  private void inject(DiscussionResource target, String name, Object value) throws Exception {
     var field = DiscussionResource.class.getDeclaredField(name);
     field.setAccessible(true);
-    field.set(resource, value);
+    field.set(target, value);
   }
 
   @Test
@@ -92,6 +102,22 @@ class DiscussionResourceTest {
   @Test
   void revokedChannelBlocksReadsWritesAndSearch() {
     when(channels.select(INSTANCE, "private")).thenThrow(new SecurityException());
+    assertStatus(403, () -> resource.ideaOptions("private"));
+    assertStatus(403, () -> resource.createIdea("private", null));
+    assertStatus(403, () -> resource.voteOptions("private"));
+    assertStatus(403, () -> resource.createVote("private", null));
+    assertStatus(403, () -> resource.eventOptions("private"));
+    assertStatus(403, () -> resource.createEvent("private", null));
+    assertStatus(403, () -> resource.visioOptions("private"));
+    assertStatus(403, () -> resource.createVisio("private", new DiscussionResource.MeetingRequest("Test", null)));
+    assertStatus(403, () -> resource.preferences("private"));
+    assertStatus(403, () -> resource.preferences("private", new DiscussionResource.Preferences("ALL", true)));
+    assertStatus(403, () -> resource.typing("private", "mobile", "", "true"));
+    assertStatus(403, () -> resource.visible("private", List.of("m")));
+    assertStatus(403, () -> resource.sharedFiles("private"));
+    assertStatus(403, () -> resource.publications("private"));
+    assertStatus(403, () -> resource.pins("private"));
+    assertStatus(403, () -> resource.context("private", "m"));
     assertStatus(403, () -> resource.history("private", null, 30));
     assertStatus(403, () -> resource.publish("private", new DiscussionResource.Text("hello")));
     assertStatus(403, () -> resource.search("text", 0, "private"));
@@ -103,8 +129,165 @@ class DiscussionResourceTest {
     when(channels.selectMessage(INSTANCE, "m")).thenThrow(new SecurityException());
     assertStatus(403, () -> resource.delete("m", 0L));
     assertStatus(403, () -> resource.like("m", new DiscussionResource.Reaction(true)));
+    assertStatus(403, () -> resource.threadUpdates("m", 1, List.of()));
     assertStatus(403, () -> resource.replies("m", null, 30));
     verifyNoInteractions(conversations);
+  }
+
+  @Test
+  void ideasValidateTheInputAndKeepTheSelectedThread() throws Exception {
+    var ideas = mock(org.silverpeas.components.discussion.service.DiscussionIdeaService.class);
+    inject("ideas", ideas);
+    assertStatus(400, () -> resource.createIdea("team",
+        new IdeaRequest("suggestionBox1", " ", "Description", null)));
+    verifyNoInteractions(ideas);
+    var idea = new IdeaRequest("suggestionBox1", "Titre", "Description", "root");
+    resource.createIdea("team", idea);
+    verify(ideas).create(INSTANCE, "root", idea.input());
+  }
+
+  @Test
+  void standaloneIdeasRequireWriterAndMatchingBox() {
+    var api = spy(new IdeaResource() {
+      @Override public String getComponentId() { return "suggestionBox1"; }
+    });
+    doReturn(request).when(api).getHttpRequest();
+    doReturn(SilverpeasRole.READER).when(api).getHighestUserRole();
+    assertStatus(403, () -> api.create(new IdeaRequest("suggestionBox1", "A", "B", null)));
+    doReturn(SilverpeasRole.WRITER).when(api).getHighestUserRole();
+    assertStatus(400, () -> api.create(new IdeaRequest("suggestionBox2", "A", "B", null)));
+    assertStatus(400, () -> api.create(new IdeaRequest("suggestionBox1", "A", "B", "root")));
+  }
+
+  @Test
+  void votesCheckChoicesAndRouteTheAnnouncementToTheSelectedThread() throws Exception {
+    var votes = mock(DiscussionVoteService.class);
+    inject("votes", votes);
+    assertStatus(400, () -> resource.createVote("team",
+        new VoteRequest("pollingStation1", "Quand ?", List.of("Oui", "oui"), false, false, null)));
+    verifyNoInteractions(votes);
+    var vote = new VoteRequest("pollingStation1", "Quand ?", List.of("Lundi", "Mardi"), true, false, "root");
+    resource.createVote("team", vote);
+    verify(channels, times(2)).select(INSTANCE, "team");
+    verify(votes).create(INSTANCE, "root", vote.input());
+  }
+
+  @Test
+  void standaloneVotesRequirePublisherAndRespectInstanceAnonymity() throws Exception {
+    var organization = mock(OrganizationController.class);
+    var target = mock(ComponentInstLight.class);
+    when(target.getSpaceId()).thenReturn("space1");
+    when(organization.getComponentInstLight("pollingStation1")).thenReturn(target);
+    when(organization.getComponentParameterValue("pollingStation1", "useAnonymousMode")).thenReturn("yes");
+    var api = spy(new VoteResource() {
+      @Override public String getComponentId() { return "pollingStation1"; }
+      @Override protected OrganizationController getOrganisationController() { return organization; }
+      @Override protected String getLanguage() { return "fr"; }
+    });
+    var planner = mock(DiscussionVotePlanner.class);
+    var field = VoteResource.class.getDeclaredField("planner");
+    field.setAccessible(true);
+    field.set(api, planner);
+    doReturn(request).when(api).getHttpRequest();
+    doReturn(SilverpeasRole.WRITER).when(api).getHighestUserRole();
+    var vote = new VoteRequest("pollingStation1", "Quand ?", List.of("Lundi", "Mardi"), true, false, null);
+    assertTrue(api.options().isEmpty());
+    assertStatus(403, () -> api.create(vote));
+    doReturn(SilverpeasRole.PUBLISHER).when(api).getHighestUserRole();
+    assertTrue(api.options().getFirst().forcedAnonymous());
+    assertStatus(400, () -> api.create(new VoteRequest("pollingStation2", "Quand ?", vote.answers(), true, false, null)));
+    verifyNoInteractions(planner);
+    api.create(vote);
+    verify(planner).create(vote.input(), "space1", true);
+  }
+
+  @Test
+  void eventsUseTheSelectedChannelThreadAndUserTimeZone() throws Exception {
+    var preferences = mock(UserPreferences.class);
+    var zone = java.time.ZoneId.of("Europe/Paris");
+    when(preferences.getZoneId()).thenReturn(zone);
+    when(preferences.getLanguage()).thenReturn("fr");
+    var api = spy(new DiscussionResource() {
+      @Override protected UserPreferences getUserPreferences() { return preferences; }
+    });
+    doReturn(request).when(api).getHttpRequest();
+    doReturn(SilverpeasRole.WRITER).when(api).getHighestUserRole();
+    var events = mock(DiscussionEventService.class);
+    inject(api, "componentId", INSTANCE);
+    inject(api, "channels", channels);
+    inject(api, "events", events);
+    api.eventOptions("team");
+    verify(events).options(INSTANCE, zone, "fr");
+    assertStatus(400, () -> api.createEvent("team", null));
+    api.createEvent("team", new DiscussionResource.EventRequest("cal", "Réunion", "Ordre du jour",
+        "2026-12-22T09:00", "2026-12-22T10:00", "root"));
+    verify(channels, times(3)).select(INSTANCE, "team");
+    verify(events).create(eq(INSTANCE), eq("root"), argThat(input ->
+        input.calendarId().equals("cal") && input.title().equals("Réunion") &&
+        input.timing().start().equals("2026-12-22T09:00")), eq(zone));
+  }
+
+  @Test
+  void meetingsUseTheSelectedChannelAndOptionalThread() throws Exception {
+    var visio = mock(org.silverpeas.components.discussion.service.DiscussionVisioService.class);
+    inject("visio", visio);
+    resource.visioOptions("main");
+    verify(visio).options(INSTANCE);
+    assertStatus(400, () -> resource.createVisio("main", null));
+    resource.createVisio("main", new DiscussionResource.MeetingRequest("Point", null));
+    verify(visio).create(INSTANCE, null, "Point");
+    resource.createVisio("team", new DiscussionResource.MeetingRequest("Suivi", "root"));
+    verify(channels).select(INSTANCE, "team");
+    verify(visio).create(INSTANCE, "root", "Suivi");
+  }
+
+  @Test
+  void notificationModeIsValidatedAndSharedWithDesktop() throws Exception {
+    var settings = mock(org.silverpeas.components.discussion.service.DiscussionNotificationSettings.class);
+    inject("notifications", settings);
+    when(channels.notificationMode(INSTANCE)).thenReturn("MENTIONS");
+    when(settings.current(INSTANCE)).thenReturn(new org.silverpeas.components.discussion.service.DesktopPreference(true, 1));
+    assertEquals(new DiscussionResource.Preferences("MENTIONS", true), resource.preferences("main"));
+    assertStatus(400, () -> resource.preferences("main", new DiscussionResource.Preferences("BAD", true)));
+    resource.preferences("main", new DiscussionResource.Preferences("NONE", null));
+    verify(channels).notifications(INSTANCE, "NONE");
+    verify(settings, never()).save(anyString(), anyBoolean());
+    resource.preferences("main", new DiscussionResource.Preferences("ALL", false));
+    verify(settings).save(INSTANCE, false);
+  }
+
+  @Test
+  void channelResourcesUseTheSelectedConversation() {
+    resource.sharedFiles("main");
+    var order = inOrder(channels, conversations);
+    order.verify(channels).select(INSTANCE, "main");
+    order.verify(conversations).sharedFiles(INSTANCE);
+  }
+
+  @Test
+  void typingValidatesScopeAndState() {
+    assertStatus(400, () -> resource.typing("main", "", "", "true"));
+    assertStatus(400, () -> resource.typing("main", "mobile", "../", "true"));
+    assertStatus(400, () -> resource.typing("main", "mobile", "", "yes"));
+  }
+
+  @Test
+  void visibleMessagesAreReadIndividually() {
+    assertStatus(400, () -> resource.visible("main", List.of()));
+    assertStatus(400, () -> resource.visible("main", java.util.Collections.nCopies(101, "m")));
+    resource.visible("main", List.of("m", "reply"));
+    verify(conversations).markVisible(INSTANCE, List.of("m", "reply"));
+    verifyNoMoreInteractions(conversations);
+  }
+
+  @Test
+  void threadUpdatesSelectTheRootChannel() {
+    when(conversations.threadUpdates(INSTANCE, "m", 3, List.of("reply")))
+        .thenReturn(new MessagePage(List.of(), 0, false, 5, 1));
+    var page = resource.threadUpdates("m", 3, List.of("reply"));
+    assertEquals(5, page.syncSequence());
+    assertTrue(page.readVisibilityMs() > 0);
+    verify(channels).selectMessage(INSTANCE, "m");
   }
 
   @Test
@@ -117,6 +300,25 @@ class DiscussionResourceTest {
     assertFalse(json.contains("secret"));
     assertTrue(json.contains(channel.getScopeKey()));
     assertTrue(json.contains("\"unread\":5"));
+  }
+
+  @Test
+  void pinsExposeOnlyTheExcerptAndOpenTheOriginalReply() {
+    var pin = new org.silverpeas.components.discussion.service.PinnedMessage("m", "Alice", "A…", "ABC");
+    when(conversations.pinnedMessages(INSTANCE)).thenReturn(List.of(pin));
+    assertEquals(List.of(new DiscussionResource.Pin("m", "Alice", "A…")), resource.pins("main"));
+    var reply = mock(DiscussionMessage.class);
+    when(reply.getId()).thenReturn("m");
+    when(reply.getThreadRootId()).thenReturn("root");
+    when(reply.getCreationDate()).thenReturn(new Date());
+    when(conversations.historyAround(INSTANCE, "m"))
+        .thenReturn(new MessagePage(List.of(reply), 20, true, 300, 2));
+    var page = resource.context("main", "m");
+    assertEquals("root", page.messages().getFirst().message().threadRootId());
+    assertEquals(20, page.nextBefore());
+    when(reply.isDeleted()).thenReturn(true);
+    assertStatus(404, () -> resource.context("main", "m"));
+    verify(channels, times(3)).select(INSTANCE, "main");
   }
 
   @Test

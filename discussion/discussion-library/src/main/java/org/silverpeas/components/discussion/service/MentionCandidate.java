@@ -24,7 +24,8 @@
 package org.silverpeas.components.discussion.service;
 
 /** Minimal identity exposed to the mention picker. */
-public record MentionCandidate(String id, String name) {
+public record MentionCandidate(String id, String name, String avatar) {
   public String getId() { return id; }
   public String getName() { return name; }
+  public String getAvatar() { return avatar; }
 }
