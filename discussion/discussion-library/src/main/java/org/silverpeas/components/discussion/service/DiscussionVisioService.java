@@ -23,6 +23,8 @@
  */
 package org.silverpeas.components.discussion.service;
 
+import org.silverpeas.components.discussion.DiscussionLimits;
+
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
 import java.net.URI;
@@ -73,7 +75,7 @@ public class DiscussionVisioService {
   public Meeting create(String instanceId, String rootId, String title) {
     requireWritable(instanceId, true);
     if (!available()) { throw new SecurityException("Video meetings are unavailable"); }
-    if (title == null || title.isBlank() || title.length() > 160 || title.chars().anyMatch(Character::isISOControl)) {
+    if (title == null || title.isBlank() || title.length() > DiscussionLimits.TITLE || title.chars().anyMatch(Character::isISOControl)) {
       throw new IllegalArgumentException("Invalid meeting title");
     }
     if (rootId != null && !rootId.isBlank()

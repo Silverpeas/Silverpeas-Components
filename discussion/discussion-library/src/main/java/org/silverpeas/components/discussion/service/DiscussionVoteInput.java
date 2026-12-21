@@ -23,6 +23,8 @@
  */
 package org.silverpeas.components.discussion.service;
 
+import org.silverpeas.components.discussion.DiscussionLimits;
+
 import java.util.List;
 import java.util.Locale;
 
@@ -30,12 +32,12 @@ import java.util.Locale;
 public record DiscussionVoteInput(String instanceId, String question, List<String> answers, boolean multiple, boolean anonymous) {
   public DiscussionVoteInput {
     if (instanceId == null || !instanceId.matches("pollingStation[0-9]+")
-        || question == null || question.isBlank() || question.strip().length() > 160
-        || answers == null || answers.size() < 2 || answers.size() > 10) {
+        || question == null || question.isBlank() || question.strip().length() > DiscussionLimits.TITLE
+        || answers == null || answers.size() < DiscussionLimits.VOTE_MIN_ANSWERS || answers.size() > DiscussionLimits.VOTE_MAX_ANSWERS) {
       throw new IllegalArgumentException("Invalid vote");
     }
     question = question.strip().replace('\r', ' ').replace('\n', ' ');
-    if (answers.stream().anyMatch(answer -> answer == null || answer.isBlank() || answer.strip().length() > 200
+    if (answers.stream().anyMatch(answer -> answer == null || answer.isBlank() || answer.strip().length() > DiscussionLimits.VOTE_ANSWER
         || answer.contains("\n") || answer.contains("\r"))) {
       throw new IllegalArgumentException("Invalid vote answers");
     }

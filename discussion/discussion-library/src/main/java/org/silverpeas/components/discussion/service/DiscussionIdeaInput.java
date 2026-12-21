@@ -23,12 +23,14 @@
  */
 package org.silverpeas.components.discussion.service;
 
+import org.silverpeas.components.discussion.DiscussionLimits;
+
 /** Plain-text proposal. Rich text is encoded by the native adapter. */
 public record DiscussionIdeaInput(String boxId, String title, String description, String sourceId) {
   public DiscussionIdeaInput {
     if (boxId == null || !boxId.matches("suggestionBox[0-9]+") || title == null
-        || title.isBlank() || title.strip().length() > 160
-        || description == null || description.isBlank() || description.length() > 2000
+        || title.isBlank() || title.strip().length() > DiscussionLimits.TITLE
+        || description == null || description.isBlank() || description.length() > DiscussionLimits.DESCRIPTION
         || sourceId != null && !sourceId.isBlank() && !sourceId.matches("[a-zA-Z0-9-]{1,40}")) {
       throw new IllegalArgumentException("Invalid discussion idea");
     }

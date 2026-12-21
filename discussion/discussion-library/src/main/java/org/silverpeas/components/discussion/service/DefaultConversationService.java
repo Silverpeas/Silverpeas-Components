@@ -23,6 +23,8 @@
  */
 package org.silverpeas.components.discussion.service;
 
+import org.silverpeas.components.discussion.DiscussionLimits;
+
 import org.silverpeas.components.discussion.DiscussionSettings;
 import java.util.List;
 import java.util.Map;
@@ -101,7 +103,7 @@ public class DefaultConversationService implements ConversationService {
   @Override
   public MessagePage updates(String instanceId, long after, List<String> messageIds) {
     access.require(instanceId, SilverpeasRole.WRITER);
-    if (after < 0 || messageIds.size() > 100) {
+    if (after < 0 || messageIds.size() > DiscussionLimits.MESSAGE_IDS) {
       throw new IllegalArgumentException("Invalid update range");
     }
     Conversation conversation = conversations.current(instanceId, false);
@@ -426,7 +428,7 @@ public class DefaultConversationService implements ConversationService {
   @Override
   public MessagePage threadUpdates(String instanceId, String rootId, long after, List<String> messageIds) {
     access.require(instanceId, SilverpeasRole.WRITER);
-    if (after < 0 || messageIds.size() > 100) {
+    if (after < 0 || messageIds.size() > DiscussionLimits.MESSAGE_IDS) {
       throw new IllegalArgumentException("Invalid thread update range");
     }
     var conversation = conversations.current(instanceId, false);
@@ -461,7 +463,7 @@ public class DefaultConversationService implements ConversationService {
   @Override
   public long markVisible(String instanceId, List<String> messageIds) {
     access.require(instanceId, SilverpeasRole.WRITER);
-    if (messageIds.isEmpty() || messageIds.size() > 100) {
+    if (messageIds.isEmpty() || messageIds.size() > DiscussionLimits.MESSAGE_IDS) {
       throw new IllegalArgumentException("Invalid visible message batch");
     }
     String userId = User.getCurrentRequester().getId();

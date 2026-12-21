@@ -23,6 +23,8 @@
  */
 package org.silverpeas.components.discussion.search;
 
+import org.silverpeas.components.discussion.DiscussionLimits;
+
 import org.silverpeas.components.discussion.DiscussionSettings;
 import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
@@ -62,7 +64,7 @@ public class DiscussionSearchService {
     if (text == null || text.isBlank()) {
       return new DiscussionSearchPage(List.of(), 0, 0);
     }
-    if (text.length() > 200 || offset < 0) {
+    if (text.length() > DiscussionLimits.SEARCH || offset < 0) {
       throw new IllegalArgumentException("Invalid discussion search");
     }
     var query = new QueryDescription(text.strip());

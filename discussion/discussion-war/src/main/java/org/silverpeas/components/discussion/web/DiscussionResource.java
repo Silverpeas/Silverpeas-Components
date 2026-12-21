@@ -23,6 +23,8 @@
  */
 package org.silverpeas.components.discussion.web;
 
+import org.silverpeas.components.discussion.DiscussionLimits;
+
 import jakarta.inject.Inject;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.ws.rs.*;
@@ -143,9 +145,10 @@ public class DiscussionResource extends RESTWebService {
   @GET
   @Path("channels/{channel}/messages")
   public Page history(@PathParam("channel") String channel, @QueryParam("before") Long before,
-      @DefaultValue("30") @QueryParam("limit") int limit) {
+      @QueryParam("limit") Integer limit) {
     return inChannel(channel, () -> page(conversations.history(componentId,
-        before == null ? Long.MAX_VALUE : before, limit)));
+        before == null ? Long.MAX_VALUE : before,
+        limit == null ? DiscussionSettings.HISTORY_PAGE_SIZE.value() : limit)));
   }
 
   public record Pin(String id, String author, String excerpt) { }
@@ -352,9 +355,10 @@ public class DiscussionResource extends RESTWebService {
   @GET
   @Path("messages/{id}/replies")
   public Page replies(@PathParam("id") String id, @QueryParam("before") Long before,
-      @DefaultValue("30") @QueryParam("limit") int limit) {
+      @QueryParam("limit") Integer limit) {
     return forMessage(id, () -> page(conversations.threadHistory(componentId, id,
-        before == null ? Long.MAX_VALUE : before, limit)));
+        before == null ? Long.MAX_VALUE : before,
+        limit == null ? DiscussionSettings.HISTORY_PAGE_SIZE.value() : limit)));
   }
 
   @POST
@@ -424,7 +428,7 @@ public class DiscussionResource extends RESTWebService {
   @Consumes(MediaType.APPLICATION_JSON)
   public void visible(@PathParam("channel") String channel, List<String> ids) {
     inChannel(channel, () -> {
-      if (required(ids).isEmpty() || ids.size() > 100 || ids.stream().anyMatch(id -> id == null || id.isBlank())) {
+      if (required(ids).isEmpty() || ids.size() > DiscussionLimits.MESSAGE_IDS || ids.stream().anyMatch(id -> id == null || id.isBlank())) {
         throw new BadRequestException();
       }
       conversations.markVisible(componentId, ids);

@@ -23,6 +23,8 @@
  */
 package org.silverpeas.components.discussion.service;
 
+import org.silverpeas.components.discussion.DiscussionLimits;
+
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -32,8 +34,8 @@ import org.silverpeas.core.date.Period;
 public record DiscussionEventInput(String calendarId, String title, String description, Timing timing) {
   public DiscussionEventInput {
     if (calendarId == null || !calendarId.matches("[a-zA-Z0-9-]{1,40}")
-        || title == null || title.isBlank() || title.strip().length() > 160
-        || description != null && description.length() > 2000 || timing == null) {
+        || title == null || title.isBlank() || title.strip().length() > DiscussionLimits.TITLE
+        || description != null && description.length() > DiscussionLimits.DESCRIPTION || timing == null) {
       throw new IllegalArgumentException("Invalid discussion event");
     }
     title = title.strip().replace('\r', ' ').replace('\n', ' ');

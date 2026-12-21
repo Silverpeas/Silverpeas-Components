@@ -40,6 +40,8 @@ import org.silverpeas.components.discussion.model.Conversation;
 import org.silverpeas.components.discussion.model.DiscussionMessage;
 import org.silverpeas.components.discussion.search.DiscussionSearchPage;
 import org.silverpeas.components.discussion.search.DiscussionSearchService;
+import org.silverpeas.components.discussion.DiscussionLimits;
+import org.silverpeas.components.discussion.DiscussionSettings;
 import org.silverpeas.components.discussion.service.ConversationService;
 import org.silverpeas.components.discussion.service.DiscussionChannelService;
 import org.silverpeas.components.discussion.service.MessagePage;
@@ -89,6 +91,16 @@ class DiscussionResourceTest {
     var field = DiscussionResource.class.getDeclaredField(name);
     field.setAccessible(true);
     field.set(target, value);
+  }
+
+  @Test
+  void mobileUsesTheSameLimitsAndValidatedSettingsAsDiscussion() {
+    var values = DiscussionClientSettings.parameters();
+    DiscussionLimits.forClient().forEach((key, value) ->
+        assertEquals(value.toString(), values.get("discussion.limit." + key)));
+    DiscussionSettings.forClient().forEach((key, value) ->
+        assertEquals(value.toString(), values.get("discussion." + key)));
+    assertThrows(UnsupportedOperationException.class, () -> values.put("test", "1"));
   }
 
   @Test
