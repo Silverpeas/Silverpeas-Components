@@ -36,7 +36,10 @@ function files(directory) {
 test('all Discussion translation keys used by production sources exist in every supported language', () => {
   const sources = ['discussion-war', 'discussion-library'].flatMap(module => files(path.join(root, module, 'src/main')))
     .filter(file => /\.(jsp|java|js)$/.test(file));
-  const keys = new Set(sources.flatMap(file => [...fs.readFileSync(file, 'utf8').matchAll(/["'](discussion\.[A-Za-z0-9_.]+)["']/g)]
+  // Ignore the dynamic client setting prefix only where it is concatenated with a key.
+  const keys = new Set(sources.flatMap(file => [...fs.readFileSync(file, 'utf8')
+    .replace(/["']discussion\.limit\.["']\s*\+/g, '')
+    .matchAll(/["'](discussion\.[A-Za-z0-9_.]+)["']/g)]
     .map(match => match[1])).filter(key => key !== 'discussion.jsp'));
   assert.ok(keys.size > 150);
   for (const locale of ['', '_fr', '_en', '_de']) {
