@@ -66,11 +66,17 @@ function browser({ more = true, fail = false, presence = false, unread = false }
   let stamped = 0;
   let intersect;
   const context = {
+    Event,
     window: {location: {hash: ''}, requestAnimationFrame: handler => handler(), setInterval: (handler, delay) => {
       assert.equal(delay, 30000); timer = handler; return 1;
     }, clearInterval: () => { cleared = true; },
     addEventListener: (name, handler) => { (windowEvents[name] ||= []).push(handler); } },
     document: { addEventListener: (name, handler) => { listeners[name] = handler; },
+      dispatchEvent: event => {
+        listeners[event.type]?.(event);
+        return !event.defaultPrevented;
+      },
+      documentElement: {classList: {remove: name => assert.equal(name, 'discussion-initializing')}},
       getElementById: id => nodes[id], importNode: node => node },
     DOMParser: class {
       parseFromString() {
