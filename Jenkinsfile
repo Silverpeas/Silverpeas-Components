@@ -46,7 +46,7 @@ pipeline {
           sh """
             sed -i -e "s/<core.version>[\\\${}0-9a-zA-Z.-]\\+/<core.version>${coreVersion}/g" pom.xml
             mvn -U versions:set -DgenerateBackupPoms=false -DnewVersion=${version}
-            mvn clean install -Pdeployment -Djava.awt.headless=true -Dcontext=ci
+            mvn clean install -Pdeployment,coverage -Djava.awt.headless=true -Dcontext=ci
             /opt/wildfly-for-tests/wildfly-*.Final/bin/jboss-cli.sh --connect :shutdown
             """
           deleteLockFile(lockFilePath)
