@@ -34,6 +34,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.silverpeas.components.community.model.CommunityMembership;
 import org.silverpeas.components.community.model.CommunityOfUsers;
+import org.silverpeas.components.community.model.MembershipStatus;
 import org.silverpeas.components.community.repository.CommunityMembershipRepository;
 import org.silverpeas.core.admin.PaginationPage;
 import org.silverpeas.core.admin.service.Administration;
@@ -590,19 +591,20 @@ public class CommunityManagementIT {
         actualCommunity.getMembershipsProvider().getHistory(new PaginationPage(1, 10));
     assertThat(members.size(), is(5));
 
-    // user 3 has been just removed by the synchronization
-    assertThat(members.get(0).getUser().getId(), is(user3.getId()));
-    assertThat(members.get(0).getStatus().isNoMoreMember(), is(true));
+    // the memberships updated by the synchronization come first: they are all updated at the
+    // time of the synchronization, so their order between them isn't guaranteed
+    assertThat(members.subList(0, 3).stream()
+            .map(m -> Pair.of(m.getUser().getId(), m.getStatus()))
+            .toList(),
+        containsInAnyOrder(
+            // user 3 has been just removed by the synchronization
+            Pair.of(user3.getId(), MembershipStatus.REMOVED),
+            // user 2 has been just registered by the synchronization
+            Pair.of(user2.getId(), MembershipStatus.COMMITTED),
+            // user 1 is again a member now with the synchronization
+            Pair.of(user1.getId(), MembershipStatus.COMMITTED)));
     assertThat(actualCommunity.isMember(user3), is(false));
-
-    // user 2 has been just registered by the synchronization
-    assertThat(members.get(1).getUser().getId(), is(user2.getId()));
-    assertThat(members.get(1).getStatus().isMember(), is(true));
     assertThat(actualCommunity.isMember(user2), is(true));
-
-    // user 1 is again a member now with the synchronization
-    assertThat(members.get(2).getUser().getId(), is(user1.getId()));
-    assertThat(members.get(2).getStatus().isMember(), is(true));
     assertThat(actualCommunity.isMember(user1), is(true));
 
     // but user 1 was also a removed member before being added once again
