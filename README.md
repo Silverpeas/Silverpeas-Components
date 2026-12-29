@@ -130,7 +130,7 @@ inherited from the enclosing space.
 ```
 Silverpeas-Components/
 ├── pom.xml                  # aggregator: the 32 component modules + shared build config
-├── Jenkinsfile              # CI pipeline (build in the silverpeas/silverbuild image + SonarQube)
+├── .github/workflows/       # CI build of the pull requests (silverpeas/silverbuild image + SonarCloud)
 ├── .devcontainer/           # dev container based on the silverpeas/silverdev image
 ├── src/site/                # the Maven site published on silverpeas.org
 ├── license.txt              # GNU AGPL v3
@@ -306,11 +306,12 @@ Writing an integration test:
 
 ### Continuous integration
 
-`Jenkinsfile` builds the project in the `silverpeas/silverbuild` container, after waiting for any
-running build of Silverpeas Core on the same version; it starts WildFly, runs
-`mvn clean install -Pdeployment -Dcontext=ci` (so unit **and** integration tests), and, for pull
-requests against the Silverpeas organisation, submits the result to SonarCloud and enforces the
-quality gate.
+The GitHub Actions workflow `.github/workflows/pr-build.yml` builds each pull request in the
+`silverpeas/silverbuild` container, against the artifacts of the pull request of Silverpeas Core
+about the same development if any, or else against the last build version of Silverpeas Core. It
+starts WildFly, runs `mvn clean install -Pdeployment -Dcontext=ci` (so unit **and** integration
+tests), publishes its artifacts for the pull requests of Silverpeas Looks about the same
+development, then submits the result to SonarCloud and enforces the quality gate.
 
 ---
 
