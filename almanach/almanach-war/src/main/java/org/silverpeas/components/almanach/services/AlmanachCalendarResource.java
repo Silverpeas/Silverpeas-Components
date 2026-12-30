@@ -28,6 +28,7 @@ import org.silverpeas.core.annotation.WebService;
 import org.silverpeas.core.web.rs.annotation.Authorized;
 import org.silverpeas.core.webapi.calendar.CalendarResource;
 
+import jakarta.enterprise.inject.Typed;
 import jakarta.ws.rs.Path;
 
 import static org.silverpeas.components.almanach.services.AlmanachCalendarResource.ALMANACH_CALENDAR_BASE_URI;
@@ -37,6 +38,9 @@ import static org.silverpeas.components.almanach.services.AlmanachCalendarResour
  * @author Yohann Chastagnier
  */
 @WebService
+// restricts the bean types to this class: otherwise, as RESTEasy looks up each Web resource by
+// its class in the bean container, the resource it extends would be ambiguously resolved
+@Typed(AlmanachCalendarResource.class)
 @Path(ALMANACH_CALENDAR_BASE_URI + "/{componentInstanceId}")
 @Authorized
 public class AlmanachCalendarResource extends CalendarResource {
