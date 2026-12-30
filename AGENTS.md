@@ -220,7 +220,15 @@ cd kmelia && mvn install                # build one whole component
 mvn test -pl kmelia/kmelia-library -Dtest=KmeliaValidationTest   # one unit-test class
 ```
 
-Integration tests of one module, against a running WildFly:
+The integration tests are being gathered into the `components-integration-tests` module, built
+last, which deploys **once** all the components with Silverpeas Core, against a running WildFly:
+
+```bash
+mvn verify -Dcontext=ci -pl components-integration-tests     # the components being installed
+mvn verify -Dcontext=ci -pl components-integration-tests -Dit.test="AnIT,AnotherIT"
+```
+
+Until their migration, the integration tests of one module are still run on their own:
 
 ```bash
 $JBOSS_HOME/bin/standalone.sh -c standalone-full.xml &
@@ -283,7 +291,18 @@ Unit-test examples to start from: `KmeliaSubscribersNotificationTest` (`@TestedB
 through `mockStatic(UserNotificationHelper.class)`). A component without tests yet gets its
 `src/test/resources/META-INF/services/` files copied from one of these components.
 
-Integration tests:
+Integration tests of the suite (`components-integration-tests`, in its `src/test/`, compiled and
+run only with `-Dcontext=ci`), with the tooling of Silverpeas Core (`core-test`, `core-web-test`):
+- They are **JUnit 5** tests annotated with `@IntegrationTest`, getting their managed beans
+  injected with `@Inject`, run within a single archive gathering all the libraries of the
+  components and the classes of their WARs (published with the classifier `classes`).
+- They share the common read-only data set of Silverpeas Core (users, groups, spaces, API tokens,
+  without any component instance) on the production schema of Silverpeas and of the components.
+  A test writing data is annotated with `@ModifiesData`, with an optional dedicated SQL data set
+  whose identifiers start from 1000; the data are restored after each test.
+- No stub: the tests run against the production beans and settings.
+
+Integration tests not yet migrated into the suite:
 - Each module provides a `WarBuilder4<Name>` (in `src/integration-test/java/.../test/`) extending
   `BasicWarBuilder`, listing the Core maven artifacts to embed. The test's `@Deployment` method calls
   `WarBuilder4<Name>.onWarForTestClass(X.class).testFocusedOn(...).build()`.

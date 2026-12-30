@@ -163,6 +163,9 @@
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-war-plugin</artifactId>
         <configuration>
+          <!-- the classes of the WARs are also published as jars with the classifier classes, for
+               the integration tests suite to deploy them -->
+          <attachClasses>true</attachClasses>
           <archive>
             <manifestEntries>
               <Build-Version>${project.version}</Build-Version>
@@ -325,6 +328,8 @@
     <module>suggestionBox</module>
     <module>spaceMembers</module>
     <module>community</module>
+    <!-- all the integration tests, deployed at once with all the components: built last -->
+    <module>components-integration-tests</module>
   </modules>
 
 </project>
