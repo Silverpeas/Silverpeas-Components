@@ -3,21 +3,24 @@
 # When the title of the pull request starts with a Redmine ticket or a label (Feature #15535 ...,
 # [Jakarta EE 11] ...), the project is built with the version <next.release>-<key> (for example
 # 6.5-feature15535):
-# - if Silverpeas-Core has an open pull request with the same key, the project is built against
-#   the artifacts published by the build of that pull request. While this build is running, or if
-#   it has failed, this one fails: the build of Silverpeas Core reruns it once it succeeds;
-# - otherwise, it is built against the build version of Silverpeas Core produced by the last
-#   successful build of the Jenkins job AUTODEPLOY_JOB (Silverpeas_Master_AutoDeploy for master; to
-#   set to Silverpeas_Stable_AutoDeploy in a stable branch).
-# The artifacts it produces, with those of Silverpeas Core, are then published as the artifact
+# - it is built against the artifacts published by the build of the open pull request with the
+#   same key of the nearest upstream project, Silverpeas-Core and then Silverpeas-Project (the
+#   parent POM). While this build is running, or if it has failed before publishing them, this one
+#   fails: the upstream build reruns it once its artifacts are published. As each project
+#   republishes the artifacts of its own upstream project, the artifacts of Silverpeas Core bring
+#   the parent POM when Silverpeas-Project has also such a pull request;
+# - Silverpeas Core is otherwise taken at the build version produced by the last successful build
+#   of the Jenkins job AUTODEPLOY_JOB (Silverpeas_Master_AutoDeploy for master; to set to
+#   Silverpeas_Stable_AutoDeploy in a stable branch), and the parent POM at the version of the POM.
+# The artifacts it produces, with the upstream ones, are then published as the artifact
 # maven-artifacts of the run for the dependent projects, whose pull requests about the same
 # development are then rerun to be built against them.
 #
 # The CI scripts are the ones of Silverpeas-Core (.github/ci), at the ref CI_SCRIPTS_REF. The
-# secret SILVERPEAS_CI_TOKEN, a token with the actions:read permission on Silverpeas-Core and the
-# actions:write permission on the dependent repositories, is used to fetch the artifacts of
-# Silverpeas Core (the token of the workflow otherwise) and to rerun the dependent builds (they
-# aren't rerun without it, as for the pull requests coming from a fork).
+# secret SILVERPEAS_CI_TOKEN, a token with the actions:read permission on the upstream repositories
+# and the actions:write permission on the dependent repositories, is used to fetch the upstream
+# artifacts (the token of the workflow otherwise) and to rerun the dependent builds (they aren't
+# rerun without it, as for the pull requests coming from a fork).
 #
 # The code is then analysed by SonarCloud, the pull request failing if its quality gate isn't
 # passed. The analysis requires the secret SONAR_TOKEN, a token of the SonarCloud organization
@@ -50,6 +53,7 @@ jobs:
       key: ${{ steps.versions.outputs.key }}
       version: ${{ steps.versions.outputs.version }}
       core-version: ${{ steps.versions.outputs.core-version }}
+      parent-version: ${{ steps.versions.outputs.parent-version }}
       fetched: ${{ steps.versions.outputs.fetched }}
     steps:
       - uses: actions/checkout@v4
@@ -72,22 +76,26 @@ jobs:
           key=$(node "$CI/pr-version.cjs" key "$TITLE")
           version=$(node "$CI/pr-version.cjs" version "$next_release" "$TITLE")
           if [[ -n $key ]]; then
-            "$CI/fetch-upstream.sh" "$key" pr-build.yml upstream Silverpeas/Silverpeas-Core
+            "$CI/fetch-upstream.sh" "$key" pr-build.yml upstream \
+              Silverpeas/Silverpeas-Core Silverpeas/Silverpeas-Project
           fi
-          if [[ -f upstream/maven-artifacts.tar.gz ]]; then
-            core_version=$version
-            echo "fetched=true" >> "$GITHUB_OUTPUT"
-          else
+          archive=upstream/maven-artifacts.tar.gz
+          core_version=$("$CI/archived-version.sh" "$archive" org/silverpeas/core)
+          if [[ -z $core_version ]]; then
             core_version=$("$CI/autodeploy-version.sh" "$AUTODEPLOY_JOB")
           fi
+          parent_version=$("$CI/archived-version.sh" "$archive" org/silverpeas/silverpeas-project)
           {
+            [[ -f $archive ]] && echo "fetched=true"
             echo "key=$key"
             echo "version=$version"
             echo "core-version=$core_version"
+            echo "parent-version=$parent_version"
           } >> "$GITHUB_OUTPUT"
-          echo "Version of the artifacts: '${version:-unchanged}', of Silverpeas Core: '$core_version'"
+          echo "Version of the artifacts: '${version:-unchanged}', of Silverpeas Core: '$core_version'," \
+            "of the parent POM: '${parent_version:-unchanged}'"
 
-      - name: Pass the artifacts of Silverpeas Core to the build
+      - name: Pass the upstream artifacts to the build
         if: steps.versions.outputs.fetched == 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -113,6 +121,7 @@ jobs:
       MAVEN_LOCAL_REPOSITORY: /root/.m2/repository
       VERSION: ${{ needs.upstream.outputs.version }}
       CORE_VERSION: ${{ needs.upstream.outputs.core-version }}
+      PARENT_VERSION: ${{ needs.upstream.outputs.parent-version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -140,14 +149,14 @@ jobs:
           key: ${{ steps.cache-key.outputs.key }}
           restore-keys: maven-
 
-      - name: Get the artifacts of Silverpeas Core
+      - name: Get the upstream artifacts
         if: needs.upstream.outputs.fetched == 'true'
         uses: actions/download-artifact@v4
         with:
           name: upstream-maven-artifacts
           path: ${{ runner.temp }}/upstream
 
-      - name: Install the artifacts of Silverpeas Core
+      - name: Install the upstream artifacts
         if: needs.upstream.outputs.fetched == 'true'
         run: |
           mkdir -p "$MAVEN_LOCAL_REPOSITORY"
@@ -161,6 +170,9 @@ jobs:
       - name: Set the versions
         run: |
           sed -i -e "s|<core.version>[^<]*</core.version>|<core.version>$CORE_VERSION</core.version>|" pom.xml
+          if [[ -n $PARENT_VERSION ]]; then
+            sed -i "/<parent>/,/<\/parent>/ s|<version>[^<]*</version>|<version>$PARENT_VERSION</version>|" pom.xml
+          fi
           if [[ -n $VERSION ]]; then
             mvn versions:set -DgenerateBackupPoms=false -DnewVersion="$VERSION"
           fi
@@ -186,7 +198,9 @@ jobs:
 
       - name: Pack the artifacts for the dependent projects
         if: env.VERSION != ''
-        run: '"$CI/pack-maven-artifacts.sh" "$VERSION" maven-artifacts.tar.gz'
+        run: |
+          "$CI/pack-maven-artifacts.sh" "$VERSION" maven-artifacts.tar.gz \
+            ${PARENT_VERSION:+"$PARENT_VERSION"}
 
       - name: Publish the artifacts for the dependent projects
         id: publish
@@ -216,7 +230,9 @@ jobs:
 
       - name: Keep the artifacts of the pull request out of the cache
         if: always() && env.VERSION != ''
-        run: find "$MAVEN_LOCAL_REPOSITORY/org/silverpeas" -type d -name "$VERSION" -prune -exec rm -rf {} +
+        run: |
+          find "$MAVEN_LOCAL_REPOSITORY/org/silverpeas" -type d \
+            \( -name "$VERSION" -o -name "${PARENT_VERSION:-$VERSION}" \) -prune -exec rm -rf {} +
 
   rerun-downstream:
     needs: [upstream, build]
